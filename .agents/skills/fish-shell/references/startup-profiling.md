@@ -4,19 +4,20 @@ Use this reference when measuring Fish startup time. Attribute the microseconds 
 
 ## Measure
 
-Write the profile under `/tmp`, outside the repository. The example uses `-c` for scripts and `fish -c`. For the interactive prompt, use `-ic`.
+Run `fish-startup` for scripts and `fish -c`. Run `fish-startup --interactive` for the prompt.
 
-```bash
-profile=$(mktemp /tmp/fish-start.XXXXXX)
-fish --profile-startup "$profile" -c exit
-sort -nrk2 "$profile"
+```shell
+fish-startup
+fish-startup --interactive
 ```
 
-Profile with `--profile-startup`. `fish --profile` starts after configuration loads and records only the trailing command.
+The command writes the profile under `/tmp`, outside the repository, then prints five `/usr/bin/time -p` results and the slowest rows.
 
-Run the profiler where it can read `~/.config/fish` and write `~/.local/state`. A sandbox denial such as `Operation not permitted` on `fnm_multishells` invalidates that sample.
+It profiles with `--profile-startup`. `fish --profile` starts after configuration loads and records only the trailing command.
 
-Take wall time from five `/usr/bin/time -p` runs of the same `fish -c exit` or `fish -ic exit`. `/usr/bin/time` hides costs below about 10 ms, so read those costs from the profile.
+Run it where Fish can read `~/.config/fish` and write `~/.local/state`. A sandbox denial such as `Operation not permitted` on `fnm_multishells` invalidates that sample. The command then exits non-zero and does not print a ranking.
+
+`/usr/bin/time` hides costs below about 10 ms, so read those costs from the profile rows.
 
 ## Read the profile
 

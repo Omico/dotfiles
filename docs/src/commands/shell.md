@@ -19,3 +19,15 @@ Re-source `config.fish` and every file under `conf.d/*.fish` without starting a 
 ```shell
 fish-reload [-v|--verbose]
 ```
+
+## `fish-startup`
+
+**Platforms:** Unix (`linux`, `darwin`, `wsl`)
+
+Profile Fish startup, print five wall-clock samples, and print the slowest profile rows. The default sample is non-interactive. `--interactive` measures the prompt.
+
+```shell
+fish-startup [-i|--interactive]
+```
+
+The profile file stays under `/tmp`. A sandbox denial for `fnm_multishells` exits non-zero and skips the ranking.

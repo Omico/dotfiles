@@ -71,7 +71,7 @@ When changing autoloaded public commands, read [commands-docs](commands-docs.md)
 
 ## Startup measurement
 
-Rank Fish startup from a profile of shell startup. Leave `home/run_*` scripts out of that ranking. Their cost belongs to `chezmoi apply`, as described in `docs/src/chezmoi-scripts.md`. Include a `run_*` script only when the profile shows it.
+Rank Fish startup with `fish-startup`, or `fish-startup --interactive` for the prompt. Leave `home/run_*` scripts out of that ranking. Their cost belongs to `chezmoi apply`, as described in `docs/src/chezmoi-scripts.md`. Include a `run_*` script only when the profile shows it.
 
 ## Workflow
 

@@ -22,7 +22,7 @@ Source definitions live under [`home/dot_config/fish/exact_functions/`](https://
 | [GNOME](./gnome) | Linux | Login keyring and Remote Desktop |
 | [Homebrew](./homebrew) | macOS | Brewfile backup, restore, upgrades |
 | [MLflow](./mlflow) | macOS | Local tracking server via launchd |
-| [Shell](./shell) | Unix | Reload Fish and sync configs to chezmoi |
+| [Shell](./shell) | Unix | Reload Fish, profile startup, and sync configs to chezmoi |
 | [Toolchains](./toolchains) | Mixed | Android CLI, Node.js, Bun, elan (Lean), mise, Python (uv), Rust, Flutter, Java, Gradle |
 | [Xcode](./xcode) | macOS | Switch Xcode versions and open downloads |
 
