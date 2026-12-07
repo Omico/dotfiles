@@ -251,7 +251,10 @@ list) printf '* v24.0.0 default\\n* v22.0.0\\n';;
 list-remote) echo v24.0.0;;
 esac
 """,
-                "npm": '/bin/cp "$HOME/corepack-stub" "$HOME/bin/corepack"\n',
+                "npm": """case "$*" in
+"install -g corepack@latest") /bin/cp "$HOME/corepack-stub" "$HOME/bin/corepack";;
+esac
+""",
             }
             for name, body in bodies.items():
                 binary = binaries / name
@@ -288,6 +291,7 @@ esac
             "fnm use v24.0.0",
             "fnm default v24.0.0",
             "fnm uninstall v22.0.0",
+            "npm install -g npm@latest",
             "npm install -g corepack@latest",
             "corepack enable",
             "corepack install -g pnpm@latest",
@@ -299,14 +303,17 @@ esac
                 self.assertEqual(result.returncode, 7, result.stderr)
                 self.assertEqual(calls[-1], command)
 
-    def test_success_bootstraps_corepack_or_reuses_pnpm(self):
+    def test_success_upgrades_npm_and_pnpm(self):
         result, calls = self.run_node(corepack=False)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("npm install -g npm@latest", calls)
         self.assertIn("npm install -g corepack@latest", calls)
         self.assertEqual(calls[-1], "corepack install -g pnpm@latest")
         result, calls = self.run_node(pnpm=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("corepack enable", calls)
+        self.assertIn("npm install -g npm@latest", calls)
+        self.assertNotIn("npm install -g corepack@latest", calls)
+        self.assertEqual(calls[-1], "corepack install -g pnpm@latest")
 
 
 if __name__ == "__main__":

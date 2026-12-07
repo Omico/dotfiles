@@ -54,9 +54,9 @@ Downloads use unique temporary files in `$TMPDIR` (or `/tmp` when unset or empty
 
 **Platforms:** Unix (`linux`, `darwin`, `wsl`)
 
-Install the latest Node.js LTS with `fnm`, set it as default, remove other installed versions, and enable `pnpm` through `corepack` when needed.
+Install the latest Node.js LTS with `fnm`, set it as default, and remove other installed versions. Then upgrade npm to the latest release and install or upgrade `pnpm` to the latest release through `corepack`.
 
-Stop at the first failed install, activation, removal, or Corepack setup step and return its error status to the caller.
+Stop at the first failed install, activation, removal, npm upgrade, or Corepack setup step and return its error status to the caller.
 
 ## `gradle-or-gradlew`
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env fish
 
-function fnm-upgrade-latest-lts --description "Install LTS, set default, uninstall other Node versions"
+function fnm-upgrade-latest-lts --description "Install LTS, set default, uninstall other Node versions, upgrade npm and pnpm"
     command -q fnm; or begin
         echo "fnm: command not found" >&2
         return 1
@@ -33,13 +33,12 @@ function fnm-upgrade-latest-lts --description "Install LTS, set default, uninsta
         end
     end
 
-    if not command -q pnpm
-        if not command -q corepack
-            npm install -g corepack@latest; or return $status
-        end
-        corepack enable; or return $status
-        corepack install -g pnpm@latest; or return $status
+    npm install -g npm@latest; or return $status
+    if not command -q corepack
+        npm install -g corepack@latest; or return $status
     end
+    corepack enable; or return $status
+    corepack install -g pnpm@latest; or return $status
     return 0
 end
 
