@@ -34,5 +34,6 @@
   ],
   "telemetry.feedback.enabled": false,
   "telemetry.telemetryLevel": "off",
+  "workbench.editor.empty.hint": "hidden",
   "workbench.editor.useModal": "some"
 }

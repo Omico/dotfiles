@@ -198,7 +198,6 @@
   "window.autoDetectColorScheme": false,
   "window.newWindowProfile": "Default",
   "window.titleBarStyle": "custom",
-  "workbench.editor.empty.hint": "hidden",
   "workbench.editorAssociations": {
     "*.ipynb": "jupyter-notebook"
   },
