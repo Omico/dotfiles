@@ -130,6 +130,14 @@
   "evenBetterToml.formatter.reorderInlineTables": true,
   "evenBetterToml.formatter.reorderKeys": true,
   "evenBetterToml.formatter.trailingNewline": true,
+  "evenBetterToml.rules": [
+    {
+      "include": ["**/Cargo.toml", "**/pyproject.toml"],
+      "formatting": {
+        "reorder_keys": false
+      }
+    }
+  ],
   "explorer.confirmDelete": false,
   "files.associations": {
     "*.cjson": "jsonc",
