@@ -1,11 +1,12 @@
 *.pyc
-/.cache/
-/.venv/
-.pytest_cache/
 .DS_Store
 .idea/
+.pytest_cache/
+/.cache/
+/.venv/
 /Brewfile.lock.json
 /home/dot_apm/apm.custom.yml
 /home/dot_apm/apm.environment
 /home/dot_apm/apm.yml
 /home/dot_codex/
+node_modules/

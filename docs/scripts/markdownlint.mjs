@@ -13,7 +13,7 @@ const repoRoot = path.resolve(docsRoot, "..");
 const configPath = path.join(repoRoot, ".markdownlint-cli2.yaml");
 const agentInstructionsPath = "home/dot_agents/AGENTS.md";
 const cliPath = path.join(
-  docsRoot,
+  repoRoot,
   "node_modules",
   ".bin",
   "markdownlint-cli2",
@@ -219,7 +219,7 @@ async function main() {
   try {
     await fs.access(cliPath);
   } catch {
-    console.error("markdownlint-cli2 is not installed. Run `npm ci` in docs/.");
+    console.error("markdownlint-cli2 is not installed. Run `pnpm install` from the repository root.");
     process.exitCode = 1;
     return;
   }

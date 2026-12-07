@@ -6,16 +6,11 @@
     "docs:lint": "node scripts/markdownlint.mjs",
     "docs:lint:fix": "node scripts/markdownlint.mjs --fix",
     "docs:prepare": "node scripts/generate-docs.mjs",
-    "docs:dev": "npm run docs:prepare && vitepress dev",
-    "docs:build": "npm run docs:lint && npm run docs:prepare && vitepress build",
-    "docs:preview": "npm run docs:build && vitepress preview"
+    "docs:dev": "pnpm docs:prepare && vitepress dev",
+    "docs:build": "pnpm docs:lint && pnpm docs:prepare && vitepress build",
+    "docs:preview": "pnpm docs:build && vitepress preview"
   },
   "devDependencies": {
-    "markdownlint-cli2": "0.23.0",
-    "vitepress": "2.0.0-alpha.17"
-  },
-  "allowScripts": {
-    "esbuild@0.28.1": true,
-    "fsevents@2.3.3": true
+    "vitepress": "catalog:"
   }
 }

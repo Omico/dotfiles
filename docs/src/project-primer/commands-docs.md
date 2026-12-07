@@ -42,7 +42,7 @@ Prefer an existing topic before adding a new `.md` file:
 
 ```bash
 fish --no-execute home/dot_config/fish/relative/path/to/script.fish
-npm run docs:lint --prefix docs
+pnpm --filter ./docs docs:lint
 ```
 
-Run `npm run docs:build --prefix docs` when changing sidebar config or many command pages.
+Run `pnpm --filter ./docs docs:build` when changing sidebar config or many command pages.

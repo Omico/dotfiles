@@ -15,5 +15,5 @@ Read this before editing `.agents/`, `docs/`, `docs/scripts/generate-docs.mjs`, 
 
 ## Verification
 
-- Run `npm run docs:build` in `docs/` after changing `.agents/`, `docs/`, the docs generator, or docs workflow.
+- Run `pnpm --filter ./docs docs:build` from the repository root after changing `.agents/`, `docs/`, the docs generator, or docs workflow.
 - CI workflow: `.github/workflows/docs.yml` (`Deploy docs`).

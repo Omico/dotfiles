@@ -1,0 +1,6 @@
+packages:
+  - docs
+
+catalog:
+  markdownlint-cli2: latest
+  vitepress: next
