@@ -20,9 +20,10 @@ Fish configuration targets Unix environments (`linux`, `darwin`, `wsl`). Use Uni
 
 | Source path | **Platforms** value |
 | --- | --- |
-| `functions/<name>.fish` | Unix (`linux`, `darwin`, `wsl`) |
-| `functions/darwin/<name>.fish` | macOS (`darwin`) |
-| `functions/linux/<name>.fish` | Linux (`linux`) |
+| `home/dot_config/fish/exact_functions/<name>.fish` | Unix (`linux`, `darwin`, `wsl`) |
+| `home/dot_config/fish/exact_functions/exact_darwin/<name>.fish` | macOS (`darwin`) |
+| `home/dot_config/fish/exact_functions/exact_linux/<name>.fish` | Linux (`linux`) |
+| `home/dot_config/fish/exact_functions/exact_wsl/<name>.fish` | WSL (`wsl`) |
 
 On mixed-topic pages, set **Platforms** on each `## \`command\`` section. A single **Platforms** line at the top is enough when every command on the page shares the same scope.
 

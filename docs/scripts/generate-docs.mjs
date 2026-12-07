@@ -316,6 +316,35 @@ async function generateFlatSection({
   return items;
 }
 
+async function generateProjectPrimer() {
+  const srcDir = path.join(contentRoot, "project-primer");
+  const sidebarBase = "/project-primer";
+  if (!(await pathExists(srcDir))) return null;
+
+  const items = [];
+  for (const entry of await fs.readdir(srcDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
+    const content = await fs.readFile(path.join(srcDir, entry.name), "utf8");
+    const stem = entry.name.replace(/\.md$/u, "");
+    items.push({
+      text: getFirstHeading(stripFrontmatter(content)) ?? stem,
+      link: `${sidebarBase}/${stem}`,
+    });
+  }
+  items.sort((a, b) => a.text.localeCompare(b.text));
+
+  return {
+    [sidebarBase]: [
+      {
+        text: "Project Primer",
+        link: sidebarBase,
+        collapsed: true,
+        items,
+      },
+    ],
+  };
+}
+
 async function generateAgentSkills() {
   const { in: srcDir, out: outDir } = SECTIONS.agentSkills;
   if (!(await pathExists(srcDir))) return null;
@@ -370,13 +399,19 @@ async function main() {
   await cleanGeneratedContent();
   await ensureDir(contentRoot);
 
-  const [agentSkillsSidebar, ...flatSectionItems] = await Promise.all([
-    generateAgentSkills(),
-    ...FLAT_SECTIONS.map((s) => generateFlatSection(s)),
-  ]);
+  const [agentSkillsSidebar, primerSidebar, ...flatSectionItems] =
+    await Promise.all([
+      generateAgentSkills(),
+      generateProjectPrimer(),
+      ...FLAT_SECTIONS.map((s) => generateFlatSection(s)),
+    ]);
 
   const sidebar = mergeSidebars(agentSkillsSidebar, flatSectionItems);
+  if (primerSidebar) Object.assign(sidebar, primerSidebar);
   const nav = buildNav(sidebar);
+  if (primerSidebar) {
+    nav.unshift({ text: "Project Primer", link: "/project-primer" });
+  }
 
   const vitepressDir = path.join(docsRoot, ".vitepress");
   await ensureDir(vitepressDir);

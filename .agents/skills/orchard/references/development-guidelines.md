@@ -1,6 +1,6 @@
 # Orchard Development Guidelines
 
-Read the section for the source being changed. The project primer owns repository paths, sync steps, and local verification commands.
+Read the section for the source being changed. `docs/src/project-primer/orchard.md` owns repository paths, sync steps, and local verification commands.
 
 ## App package standards
 

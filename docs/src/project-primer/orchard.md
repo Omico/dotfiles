@@ -18,11 +18,8 @@ These are chezmoi source paths. `chezmoi apply` maps them into `$HOME`:
 
 - Load the Orchard app manager skill (`orchard`) for package format, new package definitions, the executable, public API, and completion rules.
 - Use the Homebrew cask migration skill (`orchard-migrate-brew`) when converting Homebrew casks or authoring a package from a cask.
-- Keep Orchard Fish files aligned with [fish](fish.md) and repository text rules in [english-only](english-only.md).
 
 ## Repository Rules
-
-Use the Source Map above when translating the `orchard` skill's runtime paths into chezmoi sources.
 
 For cask-conversion candidate checks, run commands from the repository root and compare against `home/dot_config/exact_orchard/exact_apps/*.fish`.
 

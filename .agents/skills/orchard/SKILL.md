@@ -7,7 +7,7 @@ description: "Use for Orchard package authoring, public API, executable behavior
 
 Orchard is a lightweight manager for macOS apps installed via dmg, zip, or pkg archives without Homebrew. This skill owns the reusable package format, public API, and maintainer workflow.
 
-Project-specific source paths, sync steps, and verification commands belong in the active repository's project primer. Load that primer before changing local files, then use this skill for the Orchard domain rules.
+Project-specific source paths, sync steps, and verification commands belong in `docs/src/project-primer/orchard.md`. Read that file before changing local files, then use this skill for the Orchard domain rules.
 
 ## Select the references
 
@@ -21,6 +21,6 @@ Load only the references needed for the current task.
 
 ## Checklist before finishing
 
-- [ ] Use the repository primer for source paths, local sync steps, and required verification commands.
+- [ ] Use `docs/src/project-primer/orchard.md` for source paths, local sync steps, and required verification commands.
 - [ ] For app packages, complete [Before committing app package changes](references/development-guidelines.md#before-committing-app-package-changes).
 - [ ] For executable or public API changes, complete [Before committing changes to the Orchard executable](references/development-guidelines.md#before-committing-changes-to-the-orchard-executable).
