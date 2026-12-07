@@ -69,6 +69,10 @@ __ensure_binary_and_forward --bin <path> --name <short_name> --install <function
 
 When changing autoloaded public commands, read [commands-docs](commands-docs.md) and update the VitePress Commands site in the same change.
 
+## Startup measurement
+
+Rank Fish startup from a profile of shell startup. Leave `home/run_*` scripts out of that ranking. Their cost belongs to `chezmoi apply`, as described in `docs/src/chezmoi-scripts.md`. Include a `run_*` script only when the profile shows it.
+
 ## Workflow
 
 - For chezmoi lifecycle scripts under `home/run_*`, read `docs/src/chezmoi-scripts.md` from the repository root before adding, renaming, or changing execution order.
