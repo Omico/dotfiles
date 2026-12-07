@@ -37,12 +37,6 @@ Prefer an existing topic before adding a new `.md` file:
 - Private helpers (`__*`) do not need Commands docs unless user-visible behavior changes
 - Completion-only changes do not need Commands docs unless usage or flags change
 
-## Related references
-
-- [fish](fish.md) — Fish source paths and function layout
-- [markdown](markdown.md) — prose and table formatting
-- [agent-docs](agent-docs.md) — docs layout and CI
-
 ## Verification
 
 ```bash

@@ -1,11 +1,11 @@
 ---
 name: fish-shell
-description: "Use when writing, reviewing, or maintaining Fish scripts, functions, completions, or shell tooling, or when Fish startup or the prompt is slow; covers idioms, structure, formatting, and verification."
+description: "Use when writing or reviewing Fish scripts, functions, or completions, or when Fish startup or the prompt is slow."
 ---
 
 # Fish Shell
 
-Base layer for Fish shell development. Load only the smallest reference that owns the current decision.
+Base layer for Fish shell development. Load the smallest reference that owns the current decision, then another when the task crosses that surface.
 
 ## Route
 

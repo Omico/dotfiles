@@ -1,6 +1,6 @@
 # Fish
 
-Read this before editing Fish files in this repository. Use the Fish shell style skill (`fish-shell`) for portable idioms, formatting, syntax checks, and script design; this reference only owns local paths and repository contracts.
+Read this before editing Fish files in this repository. This reference owns local paths, repository contracts, and the syntax check below. Use the Fish shell style skill (`fish-shell`) for portable idioms, formatting, and script design. Open the smallest matching reference, then another when the edit crosses that surface, such as structure and idioms, or design and formatting.
 
 ## Scope
 
@@ -76,7 +76,6 @@ Rank Fish startup with `fish-startup`, or `fish-startup --interactive` for the p
 ## Workflow
 
 - For chezmoi lifecycle scripts under `home/run_*`, read `docs/src/chezmoi-scripts.md` from the repository root before adding, renaming, or changing execution order.
-- Use Fish shell style skill (`fish-shell`) guidance for formatting and syntax validation.
 - Run targeted syntax checks for touched Fish files, for example:
 
   ```bash

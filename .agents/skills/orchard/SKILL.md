@@ -1,6 +1,6 @@
 ---
 name: orchard
-description: "Use for Orchard app questions, package authoring and maintenance, Homebrew cask conversions, and manager, API, or completion changes."
+description: "Use for Orchard package authoring, public API, executable behavior, or completion changes."
 ---
 
 # Orchard
@@ -12,7 +12,7 @@ Project-specific source paths, sync steps, and verification commands belong in t
 ## Select the references
 
 - **Any source change**: Read [development-guidelines.md](references/development-guidelines.md) for the applicable package, executable, or completion standards and completion checklist.
-- **Package fields, callbacks, or Homebrew cask conversions**: Read [app-package-format.md](references/app-package-format.md) for the contract, minimal template, candidate discovery, and cask mapping. Candidate discovery only considers casks with `auto_updates true`.
+- **Package fields, callbacks, or cask field mapping**: Read [app-package-format.md](references/app-package-format.md) for the contract, minimal template, candidate discovery, and cask mapping. Candidate discovery only considers casks with `auto_updates true`.
 - **GitHub URL helpers or CLI integration callbacks**: Read [public-api.md](references/public-api.md) for `orchard_fetch_*`, `orchard_cli_wrapper`, and `orchard_cli_symlink`.
 - **Package examples**: Read [package-examples.md](references/package-examples.md) when a fixed URL, redirect, bundle override, DMG installer, or custom API example is needed.
 - **Executable or completion changes**: Read [development.md](references/development.md) for command behavior, architecture, install and validation flows, recovery, and dependencies.
