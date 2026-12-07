@@ -1,0 +1,61 @@
+{{ if has .chezmoi.os (list "darwin" "linux") -}}
+#!/usr/bin/env fish
+
+set -l repo_url https://github.com/mcmilk/7-Zip-zstd
+set -l source_dir "$HOME/Git/mcmilk/7-Zip-zstd"
+set -l install_dir "$HOME/.local/bin"
+set -l stamp_path {{ joinPath .chezmoi.workingTree ".cache/7zip-zstd/tag" | quote }}
+# products and bundles are paired by index.
+set -l products 7zz 7za 7zr 7z 7z.so
+set -l bundles Bundles/Alone2 Bundles/Alone Bundles/Alone7z UI/Console Bundles/Format7zF
+
+set -l remote_tags (git ls-remote --refs --tags --sort=-version:refname "$repo_url"); or exit $status
+set -l tag (string replace -r '^.*refs/tags/' '' -- $remote_tags[1])
+if test -z "$tag"; or test "$tag" = "$remote_tags[1]"
+    echo "7-Zip Zstandard: no release tag found." >&2
+    exit 1
+end
+
+if test -f "$stamp_path"; and test (string trim < "$stamp_path") = "$tag"
+    exit 0
+end
+
+{{/* OS value is the compiler family and output prefix. amd64 makefiles use the x64 suffix. */ -}}
+{{ $build := get (dict "darwin" (list "mac" "m") "linux" (list "gcc" "g")) .chezmoi.os -}}
+{{ $suffix := get (dict "arm64" "arm64" "amd64" "x64") .chezmoi.arch -}}
+{{ if not $suffix -}}
+echo "7-Zip Zstandard: unsupported architecture {{ .chezmoi.arch }}." >&2
+exit 1
+{{ else -}}
+set -l makefile ../../cmpl_{{ index $build 0 }}_{{ $suffix }}.mak
+set -l object_dir b/{{ index $build 1 }}_{{ $suffix }}
+{{   if eq .chezmoi.os "darwin" -}}
+# macOS makefiles use -Weverything, which Apple clang rejects in bundled headers.
+set -l make_args CFLAGS_WARN=
+{{   else if eq .chezmoi.arch "amd64" -}}
+# The x64 GCC makefile enables USE_ASM, which requires asmc.
+set -l make_args USE_ASM=
+{{   end -}}
+{{ end }}
+printf "Building 7-Zip Zstandard %s\n" "$tag"
+if not test -d "$source_dir/.git"
+    gcl "$repo_url"; or exit $status
+end
+git -C "$source_dir" fetch --force --tags origin; or exit $status
+git -C "$source_dir" -c advice.detachedHead=false checkout --force "$tag"; or exit $status
+
+set -l jobs (getconf _NPROCESSORS_ONLN); or set jobs 1
+set -l root "$source_dir/CPP/7zip"
+mkdir -p "$install_dir" (dirname "$stamp_path"); or exit $status
+for index in (seq (count $bundles))
+    set -l bundle_dir "$root/$bundles[$index]"
+    set -l product $products[$index]
+    rm -rf "$bundle_dir/$object_dir"; or exit $status
+    make -C "$bundle_dir" -j "$jobs" -f "$makefile" $make_args; or exit $status
+    install -m 755 "$bundle_dir/$object_dir/$product" "$install_dir/$product"; or exit $status
+end
+
+"$install_dir/7zz" i >/dev/null; or exit $status
+printf '%s\n' "$tag" >"$stamp_path"; or exit $status
+printf "Installed 7-Zip Zstandard %s into %s\n" "$tag" "$install_dir"
+{{ end -}}

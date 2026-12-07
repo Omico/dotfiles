@@ -27,7 +27,7 @@ Start at the band's lowest number. Splitting a script preserves its priority: in
 - **Frequency:** No condition runs on every apply; `once` runs content without a successful record; `onchange` runs new or changed rendered content. Renaming alone does not rerun successful `once` content, nor does reverting to previously successful content. See [chezmoi script behavior](https://www.chezmoi.io/user-guide/use-scripts-to-perform-actions/).
 - **Recovery:** Scripts must tolerate retries and repeated execution. Consumers check required state even when prerequisite scripts are skipped.
 - **Default shell:** The setup script reads the account's login shell with `dscl` on macOS or `getent` on Linux. It registers Fish in `/etc/shells` when missing and calls `chsh` only when the account uses another shell. Account lookup and shell registry failures stop setup so chezmoi can retry.
-- **Updates:** Homebrew, Node.js, Python, Rust, APT, and Snap updates return a nonzero status when an update step fails, so `chezmoi apply` reports the failure. Node.js and Snap updates are skipped when their tools are absent.
+- **Updates:** Homebrew, Node.js, Python, Rust, APT, Snap, and 7-Zip Zstandard updates return a nonzero status when an update step fails, so `chezmoi apply` reports the failure. Node.js and Snap updates are skipped when their tools are absent.
 - **Templates:** Empty or whitespace-only output skips execution. Templates are evaluated before scripts run; check state created during the same apply at runtime. Include inputs that should trigger `onchange` in rendered content.
 
 ## Package installation
@@ -39,6 +39,8 @@ The macOS bootstrap installs fnm before Node maintenance so the first apply can 
 `run_onchange_after_30-python.fish.tmpl` installs uv-managed Python 3.11 and 3.13 on macOS and Linux, sets 3.13 as the default interpreter, and installs The Fuck through `uv tool install`. On macOS, it also installs YubiKey Manager with uv-managed Python 3.13. Each failed step stops the script; successful steps can be retried. Project test dependencies remain in `pyproject.toml` and `uv.lock`.
 
 `run_after_90-python.fish.tmpl` runs on every apply on macOS and Linux. It updates the standalone uv binary first so its Python download metadata is current, upgrades all uv-managed Python versions to their latest available patch releases, then upgrades all uv-managed tools while retaining their interpreter and version requirements. A failed step stops the script and returns its status.
+
+`run_after_90-7zip-zstd.fish.tmpl` runs on every apply on macOS and Linux, including `chezmoi update`. It selects the latest tag from [7-Zip Zstandard](https://github.com/mcmilk/7-Zip-zstd). A missing checkout is cloned with `gcl` into `$HOME/Git/mcmilk/7-Zip-zstd`; an existing checkout is fetched and switched to that tag. The build installs `7zz`, `7za`, `7zr`, `7z`, and `7z.so` into `$HOME/.local/bin`. On macOS this replaces the Homebrew `sevenzip` formula. The installed tag is recorded at `.cache/7zip-zstd/tag` in the chezmoi working tree. A matching recorded tag skips the build, and a changed tag compiles and installs again. A failed fetch, build, or install returns that status so the next apply retries.
 
 ## Application settings
 

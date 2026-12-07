@@ -106,8 +106,6 @@ brew "rbenv"
 brew "repo"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
-# 7-Zip is a file archiver with a high compression ratio
-brew "sevenzip"
 # Autoformat shell script source code
 brew "shfmt"
 # SOund eXchange: universal sound sample translator
