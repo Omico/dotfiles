@@ -12,3 +12,5 @@ uv run --locked ruff format --check .
 uv run --locked basedpyright
 uv run --locked pytest
 ```
+
+After a Python edit, Cursor and Codex stop hooks send the agent back to this section until these commands have all succeeded. Both run `hooks/python_primer.py` from separate manifests, because their event names and result fields differ.

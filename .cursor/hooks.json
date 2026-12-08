@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "hooks": {
+    "afterFileEdit": [
+      {
+        "command": "hooks/python_primer.py record"
+      }
+    ],
+    "afterShellExecution": [
+      {
+        "command": "hooks/python_primer.py record"
+      }
+    ],
+    "stop": [
+      {
+        "command": "hooks/python_primer.py finish",
+        "timeout": 10,
+        "loop_limit": 2
+      }
+    ]
+  }
+}

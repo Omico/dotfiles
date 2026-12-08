@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hooks/python_primer.py record",
+            "timeout": 10,
+            "statusMessage": "Python primer"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hooks/python_primer.py finish",
+            "timeout": 10,
+            "statusMessage": "Python primer"
+          }
+        ]
+      }
+    ]
+  }
+}
