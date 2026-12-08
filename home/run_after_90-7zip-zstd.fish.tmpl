@@ -32,9 +32,15 @@ set -l object_dir b/{{ index $build 1 }}_{{ $suffix }}
 {{   if eq .chezmoi.os "darwin" -}}
 # macOS makefiles use -Weverything, which Apple clang rejects in bundled headers.
 set -l make_args CFLAGS_WARN=
-{{   else if eq .chezmoi.arch "amd64" -}}
+{{   else -}}
+# Upstream sets -Werror. Vendored Brotli and hash sources fail that on current GCC.
+# -Wall alone still enables -Wcast-align and -Wunused-macros, so those cannot be
+# fixed by shrinking CFLAGS_WARN. Real errors still fail the build without -Werror.
+set -l make_args CFLAGS_WARN_WALL="-Wall -Wextra"
+{{     if eq .chezmoi.arch "amd64" -}}
 # The x64 GCC makefile enables USE_ASM, which requires asmc.
-set -l make_args USE_ASM=
+set -a make_args USE_ASM=
+{{     end -}}
 {{   end -}}
 {{ end }}
 printf "Building 7-Zip Zstandard %s\n" "$tag"

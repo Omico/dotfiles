@@ -42,6 +42,8 @@ The macOS bootstrap installs fnm before Node maintenance so the first apply can 
 
 `run_after_90-7zip-zstd.fish.tmpl` runs on every apply on macOS and Linux, including `chezmoi update`. It selects the latest tag from [7-Zip Zstandard](https://github.com/mcmilk/7-Zip-zstd). A missing checkout is cloned with `gcl` into `$HOME/Git/mcmilk/7-Zip-zstd`; an existing checkout is fetched and switched to that tag. The build installs `7zz`, `7za`, `7zr`, `7z`, and `7z.so` into `$HOME/.local/bin`. On macOS this replaces the Homebrew `sevenzip` formula. The installed tag is recorded at `.cache/7zip-zstd/tag` in the chezmoi working tree. A matching recorded tag skips the build, and a changed tag compiles and installs again. A failed fetch, build, or install returns that status so the next apply retries.
 
+Linux builds pass `-Wall -Wextra` without `-Werror`. Vendored Brotli and hash sources fail the upstream `-Werror` set on current GCC, including cast alignment, integer conversion, unused macros, and implicit fallthrough. `-Wall` enables the alignment and unused-macro warnings on its own.
+
 ## Application settings
 
 `run_after_90-codex-settings.fish.tmpl`, `run_after_90-vscode-settings.fish.tmpl`, and `run_after_90-zed-settings.fish.tmpl` apply [managed application preferences](./app-settings) on macOS and Linux, including WSL. Each resolves its source files from the repository and propagates failures. Code and Cursor remain one transactional pair. The scripts run on every apply; live settings are not imported back into the repository.
