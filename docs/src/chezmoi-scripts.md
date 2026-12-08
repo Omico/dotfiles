@@ -28,6 +28,7 @@ Start at the band's lowest number. Splitting a script preserves its priority: in
 - **Recovery:** Scripts must tolerate retries and repeated execution. Consumers check required state even when prerequisite scripts are skipped.
 - **Default shell:** The setup script reads the account's login shell with `dscl` on macOS or `getent` on Linux. It registers Fish in `/etc/shells` when missing and calls `chsh` only when the account uses another shell. Account lookup and shell registry failures stop setup so chezmoi can retry.
 - **Updates:** Homebrew, Node.js, Python, Rust, APT, Snap, and 7-Zip Zstandard updates return a nonzero status when an update step fails, so `chezmoi apply` reports the failure. Node.js and Snap updates are skipped when their tools are absent.
+- **sccache:** On macOS, `run_after_90-sccache.fish.tmpl` bootstraps the per-user LaunchAgent when a graphical session is available. A loaded job stays in place only when its program arguments, stderr path, and environment match the applied plist. A mismatch boots that job out and bootstraps it again. A missing graphical session waits for the next login. Bootout and bootstrap failures return their status.
 - **Templates:** Empty or whitespace-only output skips execution. Templates are evaluated before scripts run; check state created during the same apply at runtime. Include inputs that should trigger `onchange` in rendered content.
 
 ## Package installation

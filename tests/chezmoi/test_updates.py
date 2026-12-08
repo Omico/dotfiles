@@ -316,5 +316,176 @@ esac
         self.assertEqual(calls[-1], "corepack install -g pnpm@latest")
 
 
+@unittest.skipUnless(FISH and CHEZMOI, "fish and chezmoi are required")
+class SccacheAgentTests(unittest.TestCase):
+    def run_agent(
+        self,
+        *,
+        loaded=False,
+        loaded_path="/opt/homebrew/bin:/usr/bin:/bin",
+        plist_path="/opt/homebrew/bin:/usr/bin:/bin",
+        domain_status=0,
+        bootout_status=0,
+        bootstrap_status=0,
+        service_text=None,
+    ):
+        with tempfile.TemporaryDirectory(prefix="sccache-agent-") as directory:
+            root = Path(directory)
+            binaries = root / "bin"
+            binaries.mkdir()
+            for name in ("id", "mkdir", "plutil"):
+                binary = shutil.which(name)
+                if binary is None:
+                    self.skipTest(f"{name} is required")
+                (binaries / name).symlink_to(binary)
+            (binaries / "sccache").write_text(
+                '#!/bin/sh\nprintf \'sccache %s\\n\' "$*" >> "$HOME/calls"\nexit 0\n'
+            )
+            (binaries / "sccache").chmod(0o755)
+            (binaries / "launchctl").write_text(
+                "#!/bin/sh\n"
+                'printf \'launchctl %s\\n\' "$*" >> "$HOME/calls"\n'
+                'case "$1" in\n'
+                "print)\n"
+                '  case "$2" in\n'
+                "  */me.omico.sccache)\n"
+                '    [ "${LOADED:-0}" = 1 ] || exit 1\n'
+                '    /bin/cat "$HOME/launchctl-service.txt"\n'
+                "    exit 0\n"
+                "    ;;\n"
+                "  *)\n"
+                '    exit "${DOMAIN_STATUS:-0}"\n'
+                "    ;;\n"
+                "  esac\n"
+                "  ;;\n"
+                "bootout)\n"
+                '  exit "${BOOTOUT_STATUS:-0}"\n'
+                "  ;;\n"
+                "bootstrap)\n"
+                '  exit "${BOOTSTRAP_STATUS:-0}"\n'
+                "  ;;\n"
+                "esac\n"
+                "exit 0\n"
+            )
+            (binaries / "launchctl").chmod(0o755)
+            plist = root / "Library/LaunchAgents/me.omico.sccache.plist"
+            plist.parent.mkdir(parents=True)
+            stderr_path = root / "Library/Logs/sccache.log"
+            plist.write_text(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+                '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+                '<plist version="1.0"><dict>\n'
+                "<key>Label</key><string>me.omico.sccache</string>\n"
+                "<key>ProgramArguments</key><array>\n"
+                "<string>/usr/bin/env</string><string>sccache</string>\n"
+                "</array>\n"
+                "<key>EnvironmentVariables</key><dict>\n"
+                f"<key>PATH</key><string>{plist_path}</string>\n"
+                "<key>SCCACHE_START_SERVER</key><string>1</string>\n"
+                "<key>SCCACHE_NO_DAEMON</key><string>1</string>\n"
+                "<key>SCCACHE_IDLE_TIMEOUT</key><string>0</string>\n"
+                "</dict>\n"
+                "<key>StandardErrorPath</key>"
+                f"<string>{stderr_path}</string>\n"
+                "</dict></plist>\n"
+            )
+            if service_text is None:
+                service_text = (
+                    "gui/1/me.omico.sccache = {\n"
+                    "\tprogram = /usr/bin/env\n"
+                    "\targuments = {\n"
+                    "\t\t/usr/bin/env\n"
+                    "\t\tsccache\n"
+                    "\t}\n"
+                    f"\tstderr path = {stderr_path}\n"
+                    "\tinherited environment = {\n"
+                    "\t\tHOME => /tmp\n"
+                    "\t}\n"
+                    "\tdefault environment = {\n"
+                    "\t\tPATH => /usr/bin:/bin\n"
+                    "\t}\n"
+                    "\tenvironment = {\n"
+                    "\t\tSCCACHE_NO_DAEMON => 1\n"
+                    "\t\tSCCACHE_IDLE_TIMEOUT => 0\n"
+                    "\t\tSCCACHE_START_SERVER => 1\n"
+                    f"\t\tPATH => {loaded_path}\n"
+                    "\t\tXPC_SERVICE_NAME => me.omico.sccache\n"
+                    "\t}\n"
+                    "}\n"
+                )
+            (root / "launchctl-service.txt").write_text(service_text)
+            config = root / "chezmoi.toml"
+            config.write_text("")
+            script = render_script(
+                ROOT / "home/run_after_90-sccache.fish.tmpl",
+                config,
+                {"chezmoi": {"os": "darwin"}},
+            )
+            result = subprocess.run(
+                [str(FISH), "--no-config", "-c", script],
+                env={
+                    **os.environ,
+                    "HOME": directory,
+                    "PATH": str(binaries),
+                    "LOADED": "1" if loaded else "0",
+                    "DOMAIN_STATUS": str(domain_status),
+                    "BOOTOUT_STATUS": str(bootout_status),
+                    "BOOTSTRAP_STATUS": str(bootstrap_status),
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            calls = root / "calls"
+            return result, calls.read_text().splitlines() if calls.exists() else []
+
+    def test_loaded_job_reloads_when_the_plist_path_differs(self):
+        result, calls = self.run_agent(
+            loaded=True,
+            loaded_path="/old/bin:/usr/bin",
+            plist_path="/opt/homebrew/bin:/Library/Application Support/bin",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("launchctl bootout", "\n".join(calls))
+        self.assertTrue(any(line.startswith("launchctl bootstrap") for line in calls))
+        self.assertLess(
+            next(index for index, line in enumerate(calls) if "bootout" in line),
+            next(index for index, line in enumerate(calls) if "bootstrap" in line),
+        )
+
+    def test_loaded_job_stays_running_when_the_plist_matches(self):
+        path = "/opt/homebrew/bin:/Library/Application Support/bin"
+        result, calls = self.run_agent(loaded=True, loaded_path=path, plist_path=path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(
+            any("bootout" in line or "bootstrap" in line for line in calls)
+        )
+        self.assertNotIn("sccache --stop-server", calls)
+
+    def test_missing_service_bootstraps_without_booting_out(self):
+        result, calls = self.run_agent(loaded=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any("bootout" in line for line in calls))
+        self.assertTrue(any(line.startswith("launchctl bootstrap") for line in calls))
+        self.assertIn("sccache --stop-server", calls)
+
+    def test_unreadable_loaded_job_reloads(self):
+        result, calls = self.run_agent(loaded=True, service_text="not a launchd job\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(line.startswith("launchctl bootstrap") for line in calls))
+
+    def test_bootstrap_failure_is_returned(self):
+        result, calls = self.run_agent(loaded=False, bootstrap_status=7)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertTrue(any(line.startswith("launchctl bootstrap") for line in calls))
+
+    def test_headless_session_skips_launchd(self):
+        result, calls = self.run_agent(domain_status=1)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("sccache will load at the next graphical login.", result.stdout)
+        self.assertFalse(any("bootstrap" in line for line in calls))
+
+
 if __name__ == "__main__":
     unittest.main()
