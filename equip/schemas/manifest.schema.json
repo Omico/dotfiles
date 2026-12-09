@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Omico/dotfiles/main/equip/schemas/manifest.schema.json",
+  "$defs": {
+    "ManifestEntry": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "const": "latest",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/ManifestEntrySpec"
+        }
+      ]
+    },
+    "ManifestEntrySpec": {
+      "additionalProperties": false,
+      "description": "Structured manifest package entry with optional OS filter.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "os": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OsName"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/OsName"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          ],
+          "description": "Restrict package installation to one or more operating systems."
+        }
+      },
+      "title": "ManifestEntrySpec",
+      "type": "object"
+    },
+    "OsName": {
+      "enum": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Desired software inventory for equip sync and list.",
+  "properties": {
+    "packages": {
+      "additionalProperties": false,
+      "description": "Map of package ID to enabled flag, 'latest', or OS filter table.",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]*$": {
+          "$ref": "#/$defs/ManifestEntry"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "title": "equip user manifest",
+  "type": "object"
+}

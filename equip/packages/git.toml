@@ -1,0 +1,15 @@
+name = "git"
+description = "Distributed revision control system"
+
+[darwin]
+brew = "git"
+
+[linux]
+dnf = "git"
+
+[linux.apt]
+package = "git"
+
+[linux.apt.repo]
+name = "git-core"
+ppa = "git-core/ppa"

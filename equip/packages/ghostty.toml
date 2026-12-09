@@ -1,0 +1,22 @@
+name = "Ghostty"
+description = "Fast, native, feature-rich terminal emulator"
+
+[darwin]
+sparkle = "https://release.files.ghostty.org/appcast.xml"
+auto_updates = true
+manpages = [
+  "Contents/Resources/man/man1/ghostty.1",
+  "Contents/Resources/man/man5/ghostty.5",
+]
+
+[darwin.cli.ghostty]
+mode = "wrapper"
+target = "Contents/MacOS/ghostty"
+
+[darwin.completions]
+bash = "Contents/Resources/bash-completion/completions/ghostty.bash"
+fish = "Contents/Resources/fish/vendor_completions.d/ghostty.fish"
+zsh = "Contents/Resources/zsh/site-functions/_ghostty"
+
+[linux]
+snap = { package = "ghostty", classic = true }

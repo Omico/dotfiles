@@ -1,0 +1,21 @@
+[build-system]
+requires = ["uv_build>=0.10.0,<0.14.0"]
+build-backend = "uv_build"
+
+[project]
+name = "equip"
+version = "0.1.0"
+description = "Cross-platform software inventory, installation, and maintenance CLI."
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.29.0",
+    "packaging>=26.4",
+    "platformdirs>=4.14.10",
+    "pydantic>=2.14.4",
+    "rich>=15.0.0",
+    "tomlkit>=0.15.3",
+    "typer>=0.29.3",
+]
+
+[project.scripts]
+equip = "equip.cli:main"

@@ -1,0 +1,29 @@
+name = "Grok Build"
+description = "Write, edit, and chat about your code with AI"
+
+[darwin]
+auto_updates = true
+
+[darwin.json]
+url = "https://api2.cursor.sh/updates/api/update/darwin-{arch}/cursor/0.0.0/stable"
+arch_map = { x86_64 = "x64" }
+url_path = "url"
+version_path = "name"
+
+[darwin.cli.grok-build]
+mode = "symlink"
+target = "Contents/Resources/app/bin/grok-build"
+
+[linux.apt]
+package = "cursor"
+
+[linux.apt.repo]
+name = "cursor"
+uri = "https://downloads.cursor.com/aptrepo"
+key = "https://downloads.cursor.com/keys/anysphere.asc"
+suites = "stable"
+components = "main"
+
+[windows]
+auto_updates = true
+winget = "Anysphere.Cursor"

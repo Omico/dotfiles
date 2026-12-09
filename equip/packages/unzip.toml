@@ -1,0 +1,9 @@
+name = "unzip"
+description = "Extraction utility for .zip compressed archives"
+
+[darwin]
+brew = "unzip"
+
+[linux]
+apt = "unzip"
+dnf = "unzip"

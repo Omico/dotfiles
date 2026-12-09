@@ -1,0 +1,42 @@
+name = "Firefox"
+description = "Web browser by Mozilla"
+
+[darwin]
+url = "https://download.mozilla.org/?product=firefox-latest-ssl&os=osx"
+format = "dmg"
+auto_updates = true
+
+[darwin.cli.firefox]
+mode = "wrapper"
+target = "Contents/MacOS/firefox"
+
+[linux.apt]
+package = "firefox"
+
+[linux.apt.repo]
+name = "mozilla"
+uri = "https://packages.mozilla.org/apt"
+key = "https://packages.mozilla.org/apt/repo-signing-key.gpg"
+fingerprint = "35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3"
+suites = "mozilla"
+components = "main"
+pin = [
+    {package = "*", pin = "origin packages.mozilla.org", priority = 1000},
+    {package = "firefox", pin = "release o=Ubuntu", priority = -1},
+]
+
+[linux.dnf]
+package = "firefox"
+
+[linux.dnf.repo]
+name = "mozilla"
+title = "Mozilla Packages"
+baseurl = "https://packages.mozilla.org/rpm/firefox"
+gpgkey = "https://packages.mozilla.org/rpm/firefox/signing-key.gpg"
+gpgcheck = true
+repo_gpgcheck = false
+priority = 10
+
+[windows]
+auto_updates = true
+winget = "Mozilla.Firefox"

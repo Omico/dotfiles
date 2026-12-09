@@ -1,0 +1,14 @@
+name = "git-lfs"
+description = "Git extension for versioning large files"
+
+[darwin]
+brew = "git-lfs"
+
+[linux.apt]
+package = "git-lfs"
+
+[linux.apt.repo]
+name = "github_git-lfs"
+uri = "https://packagecloud.io/github/git-lfs/ubuntu/"
+key = "https://packagecloud.io/github/git-lfs/gpgkey"
+components = "main"

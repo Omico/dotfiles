@@ -1,0 +1,11 @@
+name = "fnm"
+description = "Fast and simple Node.js version manager"
+
+[darwin]
+brew = "fnm"
+
+[linux.script]
+url = "https://fnm.vercel.app/install"
+check = "fnm/fnm"
+args = ["--skip-shell"]
+interpreter = "bash"

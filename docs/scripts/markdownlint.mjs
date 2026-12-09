@@ -70,6 +70,7 @@ async function collectMarkdownFiles() {
 
   await walkMarkdownDir(path.join(repoRoot, ".agents"), files);
   await walkMarkdownDir(path.join(docsRoot, "src"), files);
+  await walkMarkdownDir(path.join(repoRoot, "equip"), files);
 
   return files.sort();
 }

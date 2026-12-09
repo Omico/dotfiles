@@ -1,0 +1,13 @@
+name = "Starship"
+description = "Minimal, blazing-fast, and infinitely customizable shell prompt"
+
+[darwin]
+brew = "starship"
+
+[linux.script]
+url = "https://starship.rs/install.sh"
+check = "starship"
+args = ["-y"]
+
+[windows]
+winget = "Starship.Starship"
