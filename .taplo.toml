@@ -1,0 +1,18 @@
+[[rule]]
+formatting = { reorder_inline_tables = false, reorder_keys = false }
+include = ["equip/packages/*.toml"]
+schema = { path = "equip/schemas/package.schema.json" }
+
+[[rule]]
+formatting = { reorder_keys = true }
+include = ["equip/packages/*.toml"]
+keys = ["*.completions", "linux"]
+
+[[rule]]
+formatting = { reorder_keys = false }
+include = ["equip/packages/*.toml"]
+keys = ["linux.*.repo"]
+
+[[rule]]
+include = ["equip/equip.toml"]
+schema = { path = "equip/schemas/manifest.schema.json" }

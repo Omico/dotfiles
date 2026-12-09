@@ -1,0 +1,11 @@
+name = "yq"
+description = "Portable command-line YAML, JSON, and XML processor"
+
+[darwin]
+brew = "yq"
+
+[linux]
+snap = "yq"
+
+[windows]
+winget = "MikeFarah.yq"

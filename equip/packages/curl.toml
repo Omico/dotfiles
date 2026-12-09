@@ -1,0 +1,9 @@
+name = "curl"
+description = "Get a file from an HTTP, HTTPS or FTP server"
+
+[darwin]
+brew = "curl"
+
+[linux]
+apt = "curl"
+dnf = "curl"

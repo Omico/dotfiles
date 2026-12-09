@@ -1,0 +1,24 @@
+name = "Zed"
+description = "High-performance, multiplayer code editor"
+
+[darwin]
+auto_updates = true
+
+[darwin.json]
+url = "https://zed.dev/api/releases/latest?asset=zed&stable=1&os=macos&arch={arch}"
+arch_map = { arm64 = "aarch64", x86_64 = "x86_64" }
+url_path = "url"
+version_path = "version"
+format = "dmg"
+
+[darwin.cli.zed]
+mode = "wrapper"
+target = "Contents/MacOS/cli"
+
+[linux.script]
+url = "https://zed.dev/install.sh"
+check = "zed"
+
+[windows]
+auto_updates = true
+winget = "ZedIndustries.Zed"

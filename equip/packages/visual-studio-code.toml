@@ -1,0 +1,39 @@
+name = "Visual Studio Code"
+description = "Code editor redefined and optimized for building and debugging modern applications"
+
+[darwin]
+url = "https://code.visualstudio.com/sha/download?build=stable&os=darwin-universal-dmg"
+format = "dmg"
+auto_updates = true
+
+[darwin.cli.code]
+mode = "symlink"
+target = "Contents/Resources/app/bin/code"
+
+[linux.apt]
+package = "code"
+
+[linux.apt.repo]
+name = "vscode"
+uri = "https://packages.microsoft.com/repos/code"
+key = "https://packages.microsoft.com/keys/microsoft.asc"
+suites = "stable"
+components = "main"
+pin = [{package = "code", pin = "origin \"packages.microsoft.com\"", priority = 9999}]
+debconf = ["code code/add-microsoft-repo boolean true"]
+
+[linux.dnf]
+package = "code"
+
+[linux.dnf.repo]
+name = "code"
+title = "Visual Studio Code"
+baseurl = "https://packages.microsoft.com/yumrepos/vscode"
+gpgkey = "https://packages.microsoft.com/keys/microsoft.asc"
+gpgcheck = true
+repo_gpgcheck = false
+priority = 10
+
+[windows]
+auto_updates = true
+winget = "Microsoft.VisualStudioCode"

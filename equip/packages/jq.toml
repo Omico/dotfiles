@@ -1,0 +1,12 @@
+name = "jq"
+description = "Lightweight and flexible command-line JSON processor"
+
+[darwin]
+brew = "jq"
+
+[linux]
+apt = "jq"
+dnf = "jq"
+
+[windows]
+winget = "jqlang.jq"

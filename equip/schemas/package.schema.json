@@ -1,0 +1,883 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Omico/dotfiles/main/equip/schemas/package.schema.json",
+  "$defs": {
+    "AptEntry": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/AptSpec"
+        }
+      ]
+    },
+    "AptPinSpec": {
+      "additionalProperties": false,
+      "description": "One stanza in an APT preferences file.",
+      "properties": {
+        "package": {
+          "description": "Package: field, such as '*' or a package name.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "pin": {
+          "description": "Pin: field, such as 'origin packages.mozilla.org'.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "priority": {
+          "description": "Pin-Priority value. Negative values are allowed.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "package",
+        "pin",
+        "priority"
+      ],
+      "title": "AptPinSpec",
+      "type": "object"
+    },
+    "AptRepoSpec": {
+      "additionalProperties": false,
+      "description": "DEB822 source, either a Launchpad PPA or an explicit URI and key.",
+      "oneOf": [
+        {
+          "required": [
+            "uri",
+            "key"
+          ]
+        },
+        {
+          "required": [
+            "ppa"
+          ]
+        }
+      ],
+      "properties": {
+        "name": {
+          "description": "Keyring and .sources identifier (defaults to package name).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "ppa": {
+          "description": "Launchpad PPA as 'owner/archive'. A leading 'ppa:' prefix is accepted and removed.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "uri": {
+          "description": "APT repository base URI. Required unless ppa is set.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "key": {
+          "description": "URL to the signing key. Required unless ppa is set.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "fingerprint": {
+          "description": "Expected GPG key fingerprint. Compared case-insensitively after download. For a PPA, setting this skips the Launchpad lookup.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "suites": {
+          "$ref": "#/$defs/StringOrList",
+          "description": "DEB822 Suites. When omitted, the host release codename is used. Ubuntu uses UBUNTU_CODENAME."
+        },
+        "components": {
+          "$ref": "#/$defs/StringOrList",
+          "default": "main",
+          "description": "DEB822 Components. Defaults to main. When suites is a path ending in / and components is omitted, the Components field is left empty."
+        },
+        "pin": {
+          "description": "APT preferences written to /etc/apt/preferences.d before install.",
+          "items": {
+            "$ref": "#/$defs/AptPinSpec"
+          },
+          "type": "array"
+        },
+        "debconf": {
+          "description": "Optional debconf-set-selections preseed lines.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "AptRepoSpec",
+      "type": "object"
+    },
+    "AptSpec": {
+      "additionalProperties": false,
+      "description": "APT package entry with optional third-party DEB822 repository.",
+      "properties": {
+        "package": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "repo": {
+          "$ref": "#/$defs/AptRepoSpec"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "title": "AptSpec",
+      "type": "object"
+    },
+    "ArchMap": {
+      "additionalProperties": false,
+      "description": "Per-architecture mapping for arm64 and/or x86_64.",
+      "minProperties": 1,
+      "properties": {
+        "arm64": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "x86_64": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "title": "ArchMap",
+      "type": "object"
+    },
+    "ArchOrString": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/ArchMap"
+        }
+      ]
+    },
+    "ArchiveFormat": {
+      "enum": [
+        "dmg",
+        "zip",
+        "pkg"
+      ],
+      "type": "string"
+    },
+    "CliSpec": {
+      "additionalProperties": false,
+      "description": "CLI entrypoint exported from a macOS .app bundle into ~/.local/bin.",
+      "properties": {
+        "mode": {
+          "description": "How to expose the CLI in ~/.local/bin.",
+          "enum": [
+            "wrapper",
+            "symlink"
+          ],
+          "type": "string"
+        },
+        "target": {
+          "description": "Relative path to executable inside the .app bundle.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "args": {
+          "default": [],
+          "description": "Fixed arguments prepended by wrapper scripts.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "mode",
+        "target"
+      ],
+      "title": "CliSpec",
+      "type": "object"
+    },
+    "CompletionsSpec": {
+      "additionalProperties": false,
+      "description": "Shell completion files inside a macOS .app bundle.",
+      "properties": {
+        "bash": {
+          "$ref": "#/$defs/StringOrList"
+        },
+        "fish": {
+          "$ref": "#/$defs/StringOrList"
+        },
+        "zsh": {
+          "$ref": "#/$defs/StringOrList"
+        }
+      },
+      "title": "CompletionsSpec",
+      "type": "object"
+    },
+    "DarwinDirectSource": {
+      "anyOf": [
+        {
+          "required": [
+            "sparkle"
+          ]
+        },
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "github"
+          ]
+        },
+        {
+          "required": [
+            "json"
+          ]
+        }
+      ]
+    },
+    "DarwinSpec": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "sparkle"
+          ]
+        },
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "github"
+          ]
+        },
+        {
+          "required": [
+            "json"
+          ]
+        },
+        {
+          "required": [
+            "brew"
+          ]
+        },
+        {
+          "required": [
+            "cask"
+          ]
+        }
+      ],
+      "description": "macOS installation backends and app integrations.",
+      "properties": {
+        "auto_updates": {
+          "description": "Override top-level auto_updates for macOS.",
+          "type": "boolean"
+        },
+        "app": {
+          "description": "Bundle name or absolute path (defaults to '<name>.app').",
+          "minLength": 1,
+          "type": "string"
+        },
+        "pkg": {
+          "description": "Optional .pkg installer filename inside a mounted DMG.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "sparkle": {
+          "$ref": "#/$defs/SparkleEntry",
+          "description": "Sparkle appcast XML feed source."
+        },
+        "url": {
+          "$ref": "#/$defs/UrlEntry",
+          "description": "Direct download URL (string, arch table, or table with arch_map)."
+        },
+        "format": {
+          "$ref": "#/$defs/ArchiveFormat",
+          "description": "Archive format when the download URL path does not end in .dmg, .zip, or .pkg."
+        },
+        "github": {
+          "$ref": "#/$defs/GitHubSpec"
+        },
+        "json": {
+          "$ref": "#/$defs/JsonSpec"
+        },
+        "brew": {
+          "$ref": "#/$defs/NativeEntry",
+          "description": "Package name in Homebrew formula."
+        },
+        "cask": {
+          "$ref": "#/$defs/NativeEntry",
+          "description": "Package name in Homebrew cask."
+        },
+        "cli": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CliSpec"
+          },
+          "description": "CLI entrypoints exported to ~/.local/bin.",
+          "propertyNames": {
+            "minLength": 1
+          },
+          "type": "object"
+        },
+        "manpages": {
+          "description": "Relative paths to manpage files inside the .app bundle.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "completions": {
+          "$ref": "#/$defs/CompletionsSpec",
+          "description": "Shell completion files inside the .app bundle."
+        }
+      },
+      "title": "DarwinSpec",
+      "type": "object",
+      "dependentSchemas": {
+        "app": {
+          "$ref": "#/$defs/DarwinDirectSource"
+        },
+        "cli": {
+          "$ref": "#/$defs/DarwinDirectSource"
+        },
+        "completions": {
+          "$ref": "#/$defs/DarwinDirectSource"
+        },
+        "manpages": {
+          "$ref": "#/$defs/DarwinDirectSource"
+        },
+        "pkg": {
+          "$ref": "#/$defs/DarwinDirectSource"
+        },
+        "format": {
+          "required": [
+            "url"
+          ]
+        }
+      }
+    },
+    "DebSpec": {
+      "additionalProperties": false,
+      "description": "Direct .deb download installed through apt.",
+      "properties": {
+        "package": {
+          "description": "Installed Debian package name.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Download URL (supports {arch} and {deb_arch}) or arch table."
+        }
+      },
+      "required": [
+        "package",
+        "url"
+      ],
+      "title": "DebSpec",
+      "type": "object"
+    },
+    "GitHubSpec": {
+      "additionalProperties": false,
+      "description": "GitHub Releases latest asset source.",
+      "properties": {
+        "repo": {
+          "description": "GitHub repository in 'owner/repo' format.",
+          "pattern": "^[^/]+/[^/]+$",
+          "type": "string"
+        },
+        "asset": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Asset filename glob (or arch-keyed globs)."
+        },
+        "format": {
+          "$ref": "#/$defs/ArchiveFormat"
+        },
+        "arch_map": {
+          "$ref": "#/$defs/ArchMap",
+          "description": "Optional mapping from normalized equip arch (arm64/x86_64) to upstream arch token."
+        }
+      },
+      "required": [
+        "repo",
+        "asset"
+      ],
+      "title": "GitHubSpec",
+      "type": "object"
+    },
+    "JsonSpec": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "url_path"
+          ]
+        },
+        {
+          "required": [
+            "version_path",
+            "url_template"
+          ]
+        }
+      ],
+      "description": "Declarative JSON metadata endpoint source.",
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "JSON API endpoint URL (supports {arch})."
+        },
+        "url_path": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Dot-separated JSON path to download URL (supports list indices)."
+        },
+        "version_path": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Optional dot-separated JSON path to upstream version string."
+        },
+        "url_template": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Optional download URL template using {version} and {arch}."
+        },
+        "format": {
+          "$ref": "#/$defs/ArchiveFormat"
+        },
+        "arch_map": {
+          "$ref": "#/$defs/ArchMap",
+          "description": "Optional mapping from normalized equip arch (arm64/x86_64) to upstream arch token."
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "JsonSpec",
+      "type": "object"
+    },
+    "LinuxSpec": {
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "apt"
+          ]
+        },
+        {
+          "required": [
+            "deb"
+          ]
+        },
+        {
+          "required": [
+            "dnf"
+          ]
+        },
+        {
+          "required": [
+            "rpm"
+          ]
+        },
+        {
+          "required": [
+            "script"
+          ]
+        },
+        {
+          "required": [
+            "snap"
+          ]
+        }
+      ],
+      "description": "Linux installation backends.",
+      "properties": {
+        "auto_updates": {
+          "description": "Override top-level auto_updates for Linux.",
+          "type": "boolean"
+        },
+        "apt": {
+          "$ref": "#/$defs/AptEntry",
+          "description": "APT package name or table with optional third-party repository."
+        },
+        "deb": {
+          "$ref": "#/$defs/DebSpec"
+        },
+        "dnf": {
+          "$ref": "#/$defs/RpmManagerEntry",
+          "description": "Package name in dnf, or a table with an optional third-party repository."
+        },
+        "rpm": {
+          "$ref": "#/$defs/RpmSpec"
+        },
+        "script": {
+          "$ref": "#/$defs/ScriptSpec"
+        },
+        "snap": {
+          "$ref": "#/$defs/SnapEntry",
+          "description": "Snap package name, or a table with channel and classic confinement."
+        }
+      },
+      "title": "LinuxSpec",
+      "type": "object"
+    },
+    "NativeEntry": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/NativeSpec"
+        }
+      ]
+    },
+    "NativeSpec": {
+      "additionalProperties": false,
+      "description": "Explicit table form for a native package manager entry.",
+      "properties": {
+        "package": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "title": "NativeSpec",
+      "type": "object"
+    },
+    "RpmManagerEntry": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/RpmManagerSpec"
+        }
+      ]
+    },
+    "RpmManagerSpec": {
+      "additionalProperties": false,
+      "description": "dnf package, optionally installed from a third-party repository.",
+      "properties": {
+        "package": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "repo": {
+          "$ref": "#/$defs/RpmRepoSpec"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "title": "RpmManagerSpec",
+      "type": "object"
+    },
+    "RpmRepoSpec": {
+      "additionalProperties": false,
+      "description": "Third-party RPM repository used by dnf.",
+      "properties": {
+        "name": {
+          "description": "Repository id, also the repo filename stem.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "baseurl": {
+          "description": "RPM repository base URL. dnf expands $releasever and $basearch.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "gpgkey": {
+          "description": "URL of the repository signing key. dnf expands $releasever and $basearch.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "description": "Human-readable repository name. Defaults to the repository id.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "gpgcheck": {
+          "default": true,
+          "description": "Verify package signatures.",
+          "type": "boolean"
+        },
+        "repo_gpgcheck": {
+          "default": false,
+          "description": "Verify repository metadata signatures. Mozilla publishes packages over HTTPS with unsigned metadata.",
+          "type": "boolean"
+        },
+        "priority": {
+          "default": 10,
+          "description": "Repository priority. Lower numbers win on dnf.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "baseurl",
+        "gpgkey"
+      ],
+      "title": "RpmRepoSpec",
+      "type": "object"
+    },
+    "RpmSpec": {
+      "additionalProperties": false,
+      "description": "Direct .rpm download installed through dnf.",
+      "properties": {
+        "package": {
+          "description": "Installed RPM package name.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Download URL (supports {arch} and {rpm_arch}) or arch table."
+        }
+      },
+      "required": [
+        "package",
+        "url"
+      ],
+      "title": "RpmSpec",
+      "type": "object"
+    },
+    "ScriptSpec": {
+      "additionalProperties": false,
+      "description": "Upstream shell installer script fallback.",
+      "properties": {
+        "url": {
+          "description": "Installer script URL.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "check": {
+          "description": "Binary name checked in PATH or ~/.local/bin. A value containing / is a path under $XDG_DATA_HOME, or ~/.local/share.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "args": {
+          "default": [],
+          "description": "Arguments passed to the installer after the script path.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "interpreter": {
+          "default": "sh",
+          "description": "Script interpreter.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "privileged": {
+          "default": false,
+          "description": "Run the installer as root. The default runs it as the current user.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "url",
+        "check"
+      ],
+      "title": "ScriptSpec",
+      "type": "object"
+    },
+    "SnapEntry": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/SnapSpec"
+        }
+      ]
+    },
+    "SnapSpec": {
+      "additionalProperties": false,
+      "description": "Snap package entry with optional channel and classic confinement.",
+      "properties": {
+        "package": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "channel": {
+          "default": "stable",
+          "description": "Store channel, such as 'edge' or 'latest/stable'. Snap tracks stable when this is omitted.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "classic": {
+          "default": false,
+          "description": "Confirm classic confinement. Strict confinement is the default; set true only for snaps published as classic.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "package"
+      ],
+      "title": "SnapSpec",
+      "type": "object"
+    },
+    "SparkleEntry": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/SparkleSpec"
+        }
+      ]
+    },
+    "SparkleSpec": {
+      "additionalProperties": false,
+      "description": "Sparkle appcast XML feed source.",
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Sparkle appcast XML URL."
+        },
+        "asset": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Optional filename glob filter."
+        },
+        "format": {
+          "$ref": "#/$defs/ArchiveFormat"
+        },
+        "arch_map": {
+          "$ref": "#/$defs/ArchMap",
+          "description": "Optional mapping from normalized equip arch (arm64/x86_64) to upstream arch token."
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "SparkleSpec",
+      "type": "object"
+    },
+    "StringOrList": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      ]
+    },
+    "UrlEntry": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/ArchMap"
+        },
+        {
+          "$ref": "#/$defs/UrlSpec"
+        }
+      ]
+    },
+    "UrlSpec": {
+      "additionalProperties": false,
+      "description": "Direct macOS archive download URL configuration.",
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/ArchOrString",
+          "description": "Download URL or template using {arch}."
+        },
+        "arch_map": {
+          "$ref": "#/$defs/ArchMap",
+          "description": "Optional mapping from normalized equip arch (arm64/x86_64) to upstream arch token."
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "UrlSpec",
+      "type": "object"
+    },
+    "WindowsSpec": {
+      "additionalProperties": false,
+      "description": "Windows installation backends.",
+      "properties": {
+        "auto_updates": {
+          "description": "Override top-level auto_updates for Windows.",
+          "type": "boolean"
+        },
+        "winget": {
+          "$ref": "#/$defs/NativeEntry",
+          "description": "Package name in WinGet."
+        }
+      },
+      "required": [
+        "winget"
+      ],
+      "title": "WindowsSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "required": [
+        "darwin"
+      ]
+    },
+    {
+      "required": [
+        "linux"
+      ]
+    },
+    {
+      "required": [
+        "windows"
+      ]
+    }
+  ],
+  "description": "Declarative cross-platform package definition for equip.",
+  "properties": {
+    "name": {
+      "description": "Human-readable software name.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "description": {
+      "description": "Concise single-line package summary.",
+      "type": "string"
+    },
+    "auto_updates": {
+      "default": false,
+      "description": "Default self-update behavior across all platforms (overridable per OS).",
+      "type": "boolean"
+    },
+    "darwin": {
+      "$ref": "#/$defs/DarwinSpec"
+    },
+    "linux": {
+      "$ref": "#/$defs/LinuxSpec"
+    },
+    "windows": {
+      "$ref": "#/$defs/WindowsSpec"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "equip package definition",
+  "type": "object"
+}

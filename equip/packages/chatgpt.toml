@@ -1,0 +1,18 @@
+name = "ChatGPT"
+description = "OpenAI ChatGPT desktop application"
+
+[darwin]
+url = "https://persistent.oaistatic.com/codex-app-prod/ChatGPT.dmg"
+auto_updates = true
+
+[linux.deb]
+package = "chatgpt"
+url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_{deb_arch}.deb"
+
+[linux.rpm]
+package = "chatgpt"
+url = "https://persistent.oaistatic.com/codex-app-prod/linux/rpm/latest/chatgpt.{rpm_arch}.rpm"
+
+[windows]
+auto_updates = true
+winget = "OpenAI.ChatGPT"

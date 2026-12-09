@@ -1,0 +1,12 @@
+name = "ripgrep"
+description = "Line-oriented search tool that recursively searches directories for regex patterns"
+
+[darwin]
+brew = "ripgrep"
+
+[linux]
+apt = "ripgrep"
+dnf = "ripgrep"
+
+[windows]
+winget = "BurntSushi.ripgrep.MSVC"

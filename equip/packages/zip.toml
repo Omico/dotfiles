@@ -1,0 +1,9 @@
+name = "zip"
+description = "Compression and file packaging/archive utility"
+
+[darwin]
+brew = "zip"
+
+[linux]
+apt = "zip"
+dnf = "zip"
