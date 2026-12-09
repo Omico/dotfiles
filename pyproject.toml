@@ -9,7 +9,7 @@ dev = [
   "pyproject-fmt>=2.31.4",
   "pytest>=9.1.1",
   "ruff>=0.16.10",
-  "tomlkit==0.13.3",
+  "tomlkit>=0.15.3",
 ]
 
 [tool.uv]
