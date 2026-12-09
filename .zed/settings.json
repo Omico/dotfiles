@@ -1,0 +1,10 @@
+{
+  "lsp": {
+    "basedpyright": {
+      "settings": {
+        "venvPath": ".",
+        "venv": ".venv"
+      }
+    }
+  }
+}
