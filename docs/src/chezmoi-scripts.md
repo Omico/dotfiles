@@ -41,9 +41,7 @@ The macOS bootstrap installs fnm before Node maintenance so the first apply can 
 
 `run_after_90-python.fish.tmpl` runs on every apply on macOS and Linux. It updates the standalone uv binary first so its Python download metadata is current, upgrades all uv-managed Python versions to their latest available patch releases, then upgrades all uv-managed tools while retaining their interpreter and version requirements. A failed step stops the script and returns its status.
 
-`run_after_90-7zip-zstd.fish.tmpl` runs on every apply on macOS and Linux, including `chezmoi update`. It selects the latest tag from [7-Zip Zstandard](https://github.com/mcmilk/7-Zip-zstd). A missing checkout is cloned with `gcl` into `$HOME/Git/mcmilk/7-Zip-zstd`; an existing checkout is fetched and switched to that tag. The build installs `7zz`, `7za`, `7zr`, `7z`, and `7z.so` into `$HOME/.local/bin`. On macOS this replaces the Homebrew `sevenzip` formula. The installed tag is recorded at `.cache/7zip-zstd/tag` in the chezmoi working tree. A matching recorded tag skips the build, and a changed tag compiles and installs again. A failed fetch, build, or install returns that status so the next apply retries.
-
-Linux builds pass `-Wall -Wextra` without `-Werror`. Vendored Brotli and hash sources fail the upstream `-Werror` set on current GCC, including cast alignment, integer conversion, unused macros, and implicit fallthrough. `-Wall` enables the alignment and unused-macro warnings on its own.
+`run_after_90-7zip-zstd.fish.tmpl` runs on every apply on macOS and Linux. It builds the latest [7-Zip Zstandard](https://github.com/mcmilk/7-Zip-zstd) tag in `$HOME/Git/mcmilk/7-Zip-zstd`. A missing checkout is cloned with `gcl`. The Alone2 program is installed as `7z` in `$HOME/.local/bin`. On macOS this script replaces Homebrew `sevenzip`. The tag is recorded at `.cache/7zip-zstd/tag` in the chezmoi working tree. A matching tag skips the build. A changed tag builds again. A failed fetch, build, or install returns that status so the next apply retries.
 
 ## Application settings
 
