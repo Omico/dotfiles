@@ -41,6 +41,10 @@
 - Define user-observable success before choosing a solution.
 - For reported failures, collect evidence along the actual failure path.
 - When a failure cannot be reproduced, state the resulting verification gap.
+- Limit implementation and tests to required behavior and reachable failures.
+- Beyond the contract, show how a supported path can fail and why to handle it here.
+- Test behavior that must remain valid across implementation changes.
+- Keep one-off checks out of the test suite.
 - Test the smallest direct change first.
 - Before adding artifacts or rules, identify their users and unmet needs.
 - Reuse the existing owner when the addition serves no independent need.
