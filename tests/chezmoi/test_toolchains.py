@@ -181,6 +181,14 @@ exit 18
             "chezmoi",
             '#!/bin/sh\nshift 2\nexec git -C "$HOME/.local/share/chezmoi" "$@"\n',
         )
+        hook = repo / ".git/hooks/pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        _ = hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        self.assertNotEqual(
+            self.run_fish("exact_darwin/brew.fish", "brew-backup").returncode, 0
+        )
+        hook.unlink()
         result = self.run_fish("exact_darwin/brew.fish", "brew-backup")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(git("diff", "--name-only", "HEAD^", "HEAD"), "Brewfile")
@@ -232,7 +240,14 @@ exit 18
         repo.mkdir(parents=True)
         brewfile = repo / "Brewfile"
         _ = brewfile.write_text('brew "uv"\n')
-        for args in (("init",), ("add", "Brewfile")):
+        self.env.update(
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_AUTHOR_NAME="Test",
+            GIT_AUTHOR_EMAIL="test@example.invalid",
+            GIT_COMMITTER_NAME="Test",
+            GIT_COMMITTER_EMAIL="test@example.invalid",
+        )
+        for args in (("init",), ("add", "Brewfile"), ("commit", "-qm", "Initial")):
             _ = subprocess.run(
                 [git, "-C", str(repo), *args],
                 env=self.env,

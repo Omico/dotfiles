@@ -8,7 +8,7 @@ Manage the chezmoi-tracked `Brewfile` and keep installed packages up to date.
 
 Dump taps, formulae, casks, and Mac App Store apps to the repo `Brewfile`, then commit only that file when it changes. Other staged files stay staged.
 
-Stop if export, diff inspection, staging, or commit fails, and return the failed step's status. An unchanged export succeeds without creating a commit.
+Stop if export, diff inspection, staging, or commit fails, and return the failed step's status. Compare the export with `HEAD` so a retry includes changes staged by a failed commit. An export matching `HEAD` succeeds without creating a commit.
 
 Inspect changes directly with Git so its normal diff status does not produce a chezmoi error message.
 
