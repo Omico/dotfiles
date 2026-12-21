@@ -110,6 +110,33 @@ class ApplyTests(unittest.TestCase):
         with path.open(encoding="utf-8") as settings_file:
             return cast(dict[str, object], json.load(settings_file))
 
+    def test_merge_ignores_transient_edits_to_existing_and_missing_targets(
+        self,
+    ) -> None:
+        _ = (self.source_dir / "shared.json").write_text('{"managed": true}')
+        _ = self.code_live.write_text('{"local":"original"}')
+        result = self.run_apply(
+            extra_script="""
+functions --copy __vscode_settings_build_merged __original_build
+function __vscode_settings_build_merged
+    set -l target "$argv[5]"
+    test -f "$target"; and command mv "$target" "$target.saved"
+    printf '%s' '{"local":"transient"}' > "$target"
+    __original_build $argv; or return $status
+    if test -f "$target.saved"
+        command mv "$target.saved" "$target"
+    else
+        command rm "$target"
+    end
+end
+"""
+        )
+        self.assert_apply_status(0, result)
+        self.assertEqual(
+            self.read_json(self.code_live), {"managed": True, "local": "original"}
+        )
+        self.assertEqual(self.read_json(self.cursor_live), {"managed": True})
+
     def test_target_changes_after_merge_are_preserved(self) -> None:
         _ = (self.source_dir / "shared.json").write_text('{"managed": 1}')
         _ = (self.source_dir / "ignored.json").write_text('["local"]')
@@ -463,10 +490,12 @@ end
             textwrap.dedent(
                 """\
                 #!/bin/sh
-                if [ "$1" = "--" ] && [ "$2" = "$VSCODE_SETTINGS_TEST_FAIL_READ" ]; then
-                    printf 'cat: forced read failure: %s\\n' "$2" >&2
-                    exit 1
-                fi
+                case "$2" in
+                    "$VSCODE_SETTINGS_TEST_FAIL_READ".tmp.*.original)
+                        printf 'cat: forced read failure: %s\\n' "$2" >&2
+                        exit 1
+                        ;;
+                esac
                 exec "$VSCODE_SETTINGS_TEST_REAL_CAT" "$@"
                 """
             )

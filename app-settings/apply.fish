@@ -230,15 +230,15 @@ function __vscode_settings_read_ignored_file --argument-names ignored_path
     return $status_jq
 end
 
-function __vscode_settings_load_live_json --argument-names live_path
-    if not test -f "$live_path"
+function __vscode_settings_load_live_json --argument-names live_path tmp_path
+    if test -f "$tmp_path.missing"
         echo '{}'
         return 0
     end
 
-    __vscode_settings_validate_utf8 "$live_path" "$live_path" "live settings"; or return 1
+    __vscode_settings_validate_utf8 "$tmp_path.original" "$live_path" "live settings"; or return 1
 
-    set -l source (command cat -- "$live_path" | string collect --no-trim-newlines --allow-empty)
+    set -l source (command cat -- "$tmp_path.original" | string collect --no-trim-newlines --allow-empty)
     set -l status_read $pipestatus[1]
     if test $status_read -ne 0
         printf "Error: failed to read live settings: %s\n" "$live_path" >&2
@@ -391,7 +391,7 @@ function __vscode_settings_build_merged \
         return 1
     end
 
-    __vscode_settings_load_live_json "$live_path" >"$live_clean_path"
+    __vscode_settings_load_live_json "$live_path" "$output_path" >"$live_clean_path"
     or begin
         command rm -rf "$work_dir"
         return 1
