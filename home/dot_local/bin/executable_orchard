@@ -261,30 +261,11 @@ end
 # -----------------------------------------------------------------------------
 # DMG: detach / mount / unmount / install .app
 # -----------------------------------------------------------------------------
-function _orchard_dmg_detach_if_mounted -a archive
-    set -l mounts (hdiutil info 2>/dev/null | awk -v arch="$archive" '
-        /^$/ { mp=""; want_mp=0 }
-        /image-path[ \t]/ && index($0, arch) > 0 { if (mp != "") { print mp; mp="" }; want_mp=1 }
-        /^\/dev\/disk[0-9]+.*Apple_HFS/ { if (want_mp) { print $NF; want_mp=0 }; mp=$NF }
-    ')
-    for m in $mounts
-        hdiutil detach "$m" -force -quiet 2>/dev/null
-    end
-    set -l base (string replace -r '\.dmg$' '' -- (basename "$archive"))
-    set -l vol (string upper (string sub -l 1 -- "$base"))(string sub -s 2 -- "$base")
-    hdiutil detach "/Volumes/$vol" -force -quiet 2>/dev/null
-    for m in (mount 2>/dev/null | awk -v c="$_orchard_cache_dir" 'index($3, c) == 1 { print $3 }')
-        hdiutil detach "$m" -force -quiet 2>/dev/null
-    end
-end
-
 function _orchard_dmg_mount -a archive
-    _orchard_dmg_detach_if_mounted "$archive"
-    set -l name (string replace -r '\.dmg$' '' -- (basename "$archive"))
-    set -l mount_point "$_orchard_cache_dir/$name.mount"
-    mkdir -p "$mount_point"
+    set -l mount_point (mktemp -d "$_orchard_cache_dir/mount.XXXXXX"); or return 1
     set -l err (hdiutil attach "$archive" -nobrowse -mountpoint "$mount_point" 2>&1)
     if test $status -ne 0
+        rmdir "$mount_point" 2>/dev/null
         set -l e (string join " " $err)
         if string match -q "*image not recognized*" "$e"; or string match -q "*no mountable file systems*" "$e"
             _orchard_remove_archive_cache "$archive"
@@ -377,7 +358,7 @@ function _orchard_dmg_cache_valid -a archive
     if test $status -ne 0
         return 1
     end
-    set -l trial (mktemp -d -t orchard.trial.XXXXXX)
+    set -l trial (mktemp -d -t orchard.trial.XXXXXX); or return 1
     hdiutil attach "$archive" -nobrowse -mountpoint "$trial" >/dev/null 2>&1
     set -l mount_status $status
     if test $mount_status -eq 0
@@ -557,29 +538,26 @@ end
 
 # Ensure cached archive is complete; resume partial downloads, re-download if invalid.
 function _orchard_ensure_archive
-    mkdir -p "$_orchard_cache_dir"
-    if test -f "$_orchard_app_archive_cache_path"
-        if test -f "$_orchard_app_archive_cache_path.aria2"
-            echo "Resuming partial download for $orchard_app_display_name..." >&2
-            if not _orchard_download_archive
-                echo "Download failed." >&2
-                return 1
-            end
-            return 0
-        end
-
-        _orchard_archive_valid; or _orchard_remove_archive_cache "$_orchard_app_archive_cache_path"
-    else if test -f "$_orchard_app_archive_cache_path.aria2"
-        _orchard_remove_archive_cache "$_orchard_app_archive_cache_path"
-    end
-    if not test -f "$_orchard_app_archive_cache_path"
-        echo "Downloading $orchard_app_display_name..." >&2
-        if not _orchard_download_archive
-            echo "Download failed." >&2
-            return 1
-        end
+    mkdir -p "$_orchard_cache_dir"; or return 1
+    set -l archive "$_orchard_app_archive_cache_path"
+    if test -f "$archive"; and test -f "$archive.aria2"
+        echo "Resuming partial download for $orchard_app_display_name..." >&2
+    else if test -f "$archive"; and _orchard_archive_valid
+        echo "Using cache: $archive" >&2
+        return 0
     else
-        echo "Using cache: $_orchard_app_archive_cache_path" >&2
+        _orchard_remove_archive_cache "$archive"; or return 1
+        echo "Downloading $orchard_app_display_name..." >&2
+    end
+
+    if not _orchard_download_archive
+        echo "Download failed." >&2
+        return 1
+    end
+    if not _orchard_archive_valid
+        echo "Invalid archive: $archive" >&2
+        _orchard_remove_archive_cache "$archive"
+        return 1
     end
     return 0
 end
@@ -589,11 +567,7 @@ function _orchard_install_dmg
     set -l mount_point (_orchard_dmg_mount "$_orchard_app_archive_cache_path")
     set -l mount_status $status
     if test $mount_status -eq 2
-        echo "Downloading $orchard_app_display_name..."
-        if not _orchard_download_archive
-            echo "Re-download failed."
-            return 1
-        end
+        _orchard_ensure_archive; or return 1
         set mount_point (_orchard_dmg_mount "$_orchard_app_archive_cache_path")
         set mount_status $status
     end
@@ -824,7 +798,7 @@ function _orchard_migrate_brew_apply
     set -l migrate_status 0
     for cask_id in $argv
         echo "Migrating Homebrew cask '$cask_id' to Orchard app '$cask_id'..."
-        if not _orchard_load_app "$cask_id"; or not _orchard_prepare_archive; or not _orchard_archive_valid
+        if not _orchard_load_app "$cask_id"; or not _orchard_prepare_archive
             echo "Could not prepare '$cask_id'. Keeping the Homebrew cask." >&2
             set migrate_status 1
             continue

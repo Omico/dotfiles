@@ -67,7 +67,7 @@ The script is organized in sections (see the header comment):
 - **Load app**: Exit if required vars missing.
 - **Skip if installed**: If already installed and not `--force`, exit.
 - **Resolve URL**: If `orchard_resolve_download_url_callback` is defined, run it to set `orchard_app_download_url`.
-- **Archive**: Compute cache path; ensure archive (validate existing or download with `aria2c`).
+- **Archive**: Validate cached, new, and resumed archives before installation. Discard invalid downloads. Mount each DMG in a unique directory and detach only the mount created for that operation.
 - **Quit running app**: If the app is running, try to quit it via `osascript`.
 - **Before-install callback**: Run `orchard_before_install_callback` if defined.
 - **Install by type**: **dmg** (mount → replace `.app` or install `.pkg` from the mounted volume → unmount), **zip** (extract → replace `.app`), **pkg** (run `installer -pkg ... -target /`).

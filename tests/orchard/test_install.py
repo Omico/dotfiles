@@ -311,6 +311,54 @@ _orchard_cmd_install install demo $force_arg
                     self.assertFalse((target / "old").exists())
                     self.assertEqual(list(target.parent.glob(".orchard-install.*")), [])
 
+    def test_dmg_only_detaches_its_own_mount(self):
+        result = self.run_fish("""
+function hdiutil
+    if test "$argv[1]" = detach
+        echo "$argv[2]" >> "$HOME/detached"
+    end
+end
+function mount
+    echo "disk on $_orchard_cache_dir/other.mount"
+end
+mkdir -p "$_orchard_cache_dir"
+set first (_orchard_dmg_mount demo.dmg); or exit 1
+set second (_orchard_dmg_mount demo.dmg); or exit 1
+test "$first" != "$second"; or exit 1
+echo "$first"
+_orchard_dmg_unmount "$first"
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "detached").read_text(), result.stdout)
+
+    def test_invalid_pkg_is_rejected_after_download_or_resume(self):
+        archive = self.root / "cache/orchard/demo.pkg"
+        archive.parent.mkdir(parents=True)
+        for resumed in (False, True):
+            if resumed:
+                archive.touch()
+                archive.with_suffix(".pkg.aria2").touch()
+            result = self.run_fish("""
+set -g orchard_app_download_type pkg
+set -g _orchard_app_archive_cache_path "$_orchard_cache_dir/demo.pkg"
+function _orchard_download_archive
+    echo invalid > "$_orchard_app_archive_cache_path"
+end
+function pkgutil
+    echo "$argv" > "$HOME/checked"
+    return 1
+end
+_orchard_ensure_archive
+""")
+            self.assertNotEqual(result.returncode, 0)
+            checked = self.root / "checked"
+            self.assertEqual(
+                checked.read_text().strip(), f"--check-signature {archive}"
+            )
+            checked.unlink()
+            self.assertFalse(archive.exists())
+            self.assertFalse(archive.with_suffix(".pkg.aria2").exists())
+
     def test_download_failure_stops_fresh_and_resumed_archive_preparation(self):
         aria = self.binaries / "aria2c"
         _ = aria.write_text('#!/bin/sh\nexit "$download_status"\n')
