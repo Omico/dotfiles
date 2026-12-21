@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Remind agents to run the Python primer checks after editing Python files."""
 
+import hashlib
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import TypeAlias, TypedDict, cast
 
@@ -64,6 +66,7 @@ def read_payload() -> Payload:
 
 
 def record(payload: Payload) -> None:
+    path = state_path(payload)
     if edit_event(payload) or (
         not shell_event(payload)
         and exit_code(payload) is None
@@ -72,23 +75,25 @@ def record(payload: Payload) -> None:
         paths = python_paths(payload)
         if not paths:
             return
-        state = load_state()
+        state = load_state(path)
         state["pending"] = sorted(set(state["pending"]) | set(paths))
         state["verified"] = []
         state["reminders"] = 0
-        save_state(state)
+        save_state(path, state)
         return
     if exit_code(payload) != 0:
         return
     matched = completed_checks(payload)
     if not matched:
         return
-    state = load_state()
+    state = load_state(path)
+    if not state["pending"]:
+        return
     verified = set(state["verified"])
     if matched <= verified:
         return
     state["verified"] = sorted(verified | matched)
-    save_state(state)
+    save_state(path, state)
 
 
 def finish(payload: Payload) -> dict[str, str]:
@@ -98,16 +103,17 @@ def finish(payload: Payload) -> dict[str, str]:
     loop_count = payload.get("loop_count")
     if isinstance(loop_count, int) and loop_count >= 2:
         return {}
-    state = load_state()
+    path = state_path(payload)
+    state = load_state(path)
     if not state["pending"]:
         return {}
     if set(CHECKS) <= set(state["verified"]):
-        save_state({"pending": [], "verified": [], "reminders": 0})
+        path.unlink(missing_ok=True)
         return {}
     if state["reminders"] >= 2:
         return {}
     state["reminders"] += 1
-    save_state(state)
+    save_state(path, state)
     message = (
         "Python files changed in this session and the Python primer checks "
         "have not all succeeded since then. Read "
@@ -240,8 +246,7 @@ def python_path(value: str) -> str | None:
     return relative.as_posix()
 
 
-def load_state() -> PrimerState:
-    path = state_path()
+def load_state(path: Path) -> PrimerState:
     try:
         loaded = cast(Json, json.loads(path.read_text()))
     except (FileNotFoundError, json.JSONDecodeError):
@@ -262,17 +267,29 @@ def load_state() -> PrimerState:
     }
 
 
-def save_state(state: PrimerState) -> None:
-    path = state_path()
+def save_state(path: Path, state: PrimerState) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    _ = path.write_text(json.dumps(state, indent=2) + "\n")
+    fd, temporary = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(state, stream, indent=2)
+            _ = stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
-def state_path() -> Path:
+def state_path(payload: Payload) -> Path:
     override = os.environ.get("PYTHON_PRIMER_STATE")
-    if override:
-        return Path(override)
-    return ROOT / ".cache" / "python-primer" / "state.json"
+    base = (
+        Path(override) if override else ROOT / ".cache" / "python-primer" / "state.json"
+    )
+    for key in ("session_id", "conversation_id"):
+        value = payload.get(key)
+        if isinstance(value, str) and value:
+            digest = hashlib.sha256(value.encode()).hexdigest()
+            return base.with_stem(f"{base.stem}-{key}-{digest}")
+    return base
 
 
 def emit(payload: dict[str, str]) -> None:

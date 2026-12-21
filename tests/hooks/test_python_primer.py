@@ -250,3 +250,25 @@ def test_invalid_input_does_not_fail_the_hook(tmp_path: Path) -> None:
     )
     assert result.returncode == 0
     assert json.loads(result.stdout) == {}
+
+
+@pytest.mark.parametrize("key", ["session_id", "conversation_id"])
+def test_sessions_do_not_share_checks_or_reminders(tmp_path: Path, key: str) -> None:
+    a: dict[str, object] = {key: "a"}
+    b: dict[str, object] = {key: "b"}
+    _ = run_hook(tmp_path, "record", {**a, "file_path": "a.py"})
+    assert run_hook(tmp_path, "finish", b) == {}
+    _ = run_hook(tmp_path, "record", {**b, "file_path": "b.py"})
+    _ = run_hook(
+        tmp_path,
+        "record",
+        {
+            **b,
+            "command": "uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked basedpyright && uv run --locked pytest",
+            "exit_code": 0,
+        },
+    )
+    assert run_hook(tmp_path, "finish", b) == {}
+    for _attempt in range(2):
+        assert "followup_message" in run_hook(tmp_path, "finish", a)
+    assert run_hook(tmp_path, "finish", a) == {}
