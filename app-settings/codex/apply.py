@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["tomlkit==0.13.3"]
+# dependencies = ["tomlkit"]
 # ///
 """Apply selected Codex preferences without owning its runtime configuration."""
 
@@ -16,7 +16,9 @@ from pathlib import Path
 from typing import Protocol, cast, runtime_checkable
 
 import tomlkit
+from tomlkit.container import OutOfOrderTableProxy
 from tomlkit.exceptions import ParseError
+from tomlkit.items import InlineTable, Table
 from tomlkit.toml_document import TOMLDocument
 
 Snapshot = tuple[bytes, os.stat_result | None]
@@ -139,7 +141,11 @@ def plan(live: TOMLDocument, shared: Mapping[str, object], local: Mapping[str, o
             if key not in table:
                 if path in removed:
                     break
-                table[key] = tomlkit.table()
+                # A section header inside a dotted assignment can capture later keys.
+                inline = isinstance(table, (InlineTable, OutOfOrderTableProxy)) or (
+                    isinstance(table, Table) and table.is_super_table()
+                )
+                table[key] = tomlkit.inline_table() if inline else tomlkit.table()
             if not isinstance(table[key], Mapping):
                 raise ValueError(f"Expected a table at {path}")  # noqa: TRY004 - Invalid sync controls use ValueError.
             table = cast(MutableMapping[str, object], table[key])

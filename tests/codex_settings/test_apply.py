@@ -59,6 +59,28 @@ class MergeTests(unittest.TestCase):
             sync.parse(local.encode()),
         )
 
+    def test_nested_updates_in_inline_and_dotted_tables(self):
+        shared = """[settings.desktop]
+codeFontSize = 16
+[settings.desktop.theme.colors]
+accent = "blue"
+"""
+        for live in (
+            "desktop = { codeFontSize = 14, local = true } # keep",
+            "desktop.codeFontSize = 14 # keep\ndesktop.local = true",
+            "desktop.codeFontSize = 14 # keep\nother = 1\ndesktop.local = true",
+        ):
+            with self.subTest(live=live):
+                candidate, _ = self.merge(live + "\nmodel = 42\n", shared)
+                expected = sync.parse((live + "\nmodel = 42\n").encode()).unwrap()
+                expected["desktop"]["codeFontSize"] = 16
+                expected["desktop"]["theme"] = {"colors": {"accent": "blue"}}
+                self.assertEqual(sync.parse(candidate).unwrap(), expected)
+                self.assertIn(b"# keep", candidate)
+                self.assertEqual(
+                    self.merge(candidate.decode(), shared), (candidate, [])
+                )
+
     def test_leaf_update_keeps_runtime_state_and_comments(self):
         live = """# Keep this header
 model = "old" # Model comment
