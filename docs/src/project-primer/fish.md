@@ -54,7 +54,14 @@ Rank Fish startup with `fish-startup`, or `fish-startup --interactive` for the p
 ## Workflow
 
 - For chezmoi lifecycle scripts under `home/run_*`, read `docs/src/chezmoi-scripts.md` from the repository root before adding, renaming, or changing execution order.
-- Run targeted syntax checks for touched Fish files, for example:
+- Run the local Fish checks from the repository root with Fish and chezmoi on PATH:
+
+  ```bash
+  uv run --locked pytest -q tests/chezmoi/test_fish.py
+  ```
+
+  The tests check standalone Fish syntax and render templates for Apple Silicon macOS, Ubuntu 24.04 (amd64 and arm64), and WSL (amd64). They parse each nonempty result without executing it and require each template to produce a script on at least one target. They also compare public function names with command headings in `docs/src/commands/`.
+- For a quick syntax check on a single non-template file, run:
 
   ```bash
   fish --no-execute home/dot_config/fish/relative/path/to/script.fish
