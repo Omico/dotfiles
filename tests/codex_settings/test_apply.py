@@ -81,6 +81,22 @@ accent = "blue"
                     self.merge(candidate.decode(), shared), (candidate, [])
                 )
 
+    def test_interleaved_dotted_keys_without_final_newline(self):
+        live = 'desktop.a = 14 # keep\nmodel = "local"\ndesktop.b = 15'
+        shared = "[settings]\nz = 1\n[settings.plugins.demo]\nenabled = true\n"
+        candidate, _ = self.merge(live, shared)
+        self.assertIn(b"# keep", candidate)
+        self.assertEqual(
+            sync.parse(candidate).unwrap(),
+            {
+                "desktop": {"a": 14, "b": 15},
+                "model": "local",
+                "z": 1,
+                "plugins": {"demo": {"enabled": True}},
+            },
+        )
+        self.assertEqual(self.merge(candidate.decode(), shared), (candidate, []))
+
     def test_leaf_update_keeps_runtime_state_and_comments(self):
         live = """# Keep this header
 model = "old" # Model comment

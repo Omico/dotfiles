@@ -62,6 +62,9 @@ def read(path: Path, optional: bool = False) -> Snapshot:
 
 
 def parse(data: bytes):
+    # Without a final line break, tomlkit can join a new key to a dotted value.
+    if data and not data.endswith((b"\n", b"\r")):
+        data += b"\n"
     return tomlkit.parse(data.decode("utf-8"))
 
 
