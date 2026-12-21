@@ -24,6 +24,3 @@ generate_python_version_classifiers = false
 
 [tool.basedpyright]
 pythonVersion = "3.11"
-typeCheckingMode = "standard"
-include = [ "app-settings", "tests" ]
-exclude = [ "**/.venv", "**/__pycache__", "**/node_modules" ]
