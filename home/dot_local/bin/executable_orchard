@@ -229,15 +229,15 @@ function _orchard_load_app -a app_id
     set -l file "$_orchard_apps_dir/$app_id.fish"
     if not test -f "$file"
         echo "Unknown app: $app_id" >&2
-        exit 1
+        return 1
     end
     if not source "$file"
         echo "$app_id: failed to load app definition." >&2
-        exit 1
+        return 1
     end
 
     if not _orchard_validate_loaded_app "$app_id"
-        exit 1
+        return 1
     end
     _orchard_apply_app_defaults
 end
@@ -410,7 +410,7 @@ function _orchard_cmd_list
 
     for file in $files
         set -l id (string replace -r '.*/([^/]+)\.fish$' '$1' -- "$file")
-        _orchard_load_app $id
+        _orchard_load_app $id; or return 1
         set -l padded_id (string pad -w $max_width -r "$id")
         if _orchard_installed
             set -l ver (_orchard_version)
@@ -544,6 +544,17 @@ function _orchard_download_archive
     return $download_status
 end
 
+function _orchard_archive_valid
+    switch $orchard_app_download_type
+        case dmg
+            _orchard_dmg_cache_valid "$_orchard_app_archive_cache_path"
+        case zip
+            unzip -t "$_orchard_app_archive_cache_path" >/dev/null 2>&1
+        case pkg
+            pkgutil --check-signature "$_orchard_app_archive_cache_path" >/dev/null 2>&1
+    end
+end
+
 # Ensure cached archive is complete; resume partial downloads, re-download if invalid.
 function _orchard_ensure_archive
     mkdir -p "$_orchard_cache_dir"
@@ -557,18 +568,7 @@ function _orchard_ensure_archive
             return 0
         end
 
-        set -l valid false
-        switch $orchard_app_download_type
-            case dmg
-                _orchard_dmg_cache_valid "$_orchard_app_archive_cache_path"; and set valid true
-            case zip
-                unzip -t "$_orchard_app_archive_cache_path" >/dev/null 2>&1; and set valid true
-            case pkg
-                pkgutil --check-signature "$_orchard_app_archive_cache_path" >/dev/null 2>&1; and set valid true
-            case '*'
-                set valid true
-        end
-        test "$valid" = false; and _orchard_remove_archive_cache "$_orchard_app_archive_cache_path"
+        _orchard_archive_valid; or _orchard_remove_archive_cache "$_orchard_app_archive_cache_path"
     else if test -f "$_orchard_app_archive_cache_path.aria2"
         _orchard_remove_archive_cache "$_orchard_app_archive_cache_path"
     end
@@ -667,7 +667,7 @@ function _orchard_cmd_install
         _orchard_usage
         exit 1
     end
-    _orchard_load_app $_orchard_install_id
+    _orchard_load_app $_orchard_install_id; or return 1
     set -l pending_callback "$_orchard_state_dir/$orchard_app_id.after-install-pending"
     if _orchard_installed; and test "$_orchard_force" != true
         if test -e "$pending_callback"
@@ -687,12 +687,18 @@ function _orchard_cmd_install
         echo "Reinstalling $orchard_app_display_name..."
     end
 
+    _orchard_prepare_archive; or return 1
+    _orchard_install_archive "$pending_callback"; or return 1
+    _orchard_complete_install "$pending_callback"
+end
+
+function _orchard_prepare_archive
     if functions -q orchard_resolve_download_url_callback
         echo "Resolving latest download URL for $orchard_app_display_name..." >&2
         orchard_resolve_download_url_callback
         if test $status -ne 0; or test -z "$orchard_app_download_url"
             echo "Failed to resolve download URL." >&2
-            exit 1
+            return 1
         end
     end
 
@@ -701,6 +707,10 @@ function _orchard_cmd_install
     set -g _orchard_app_download_url_hash (string sub -l 16 $_orchard_app_download_url_hash)
     set -g _orchard_app_archive_cache_path "$_orchard_cache_dir/$orchard_app_id-$_orchard_app_download_url_hash.$orchard_app_download_type"
 
+    _orchard_ensure_archive
+end
+
+function _orchard_install_archive -a pending_callback
     if test -d "$orchard_app_bundle_path"
         echo "Killing $orchard_app_display_name..."
         osascript -e "tell application \"$orchard_app_display_name\" to quit" 2>/dev/null
@@ -708,11 +718,9 @@ function _orchard_cmd_install
     end
 
     if functions -q orchard_before_install_callback
-        orchard_before_install_callback
+        orchard_before_install_callback; or return $status
     end
 
-    _orchard_ensure_archive
-    test $status -ne 0; and exit 1
     if functions -q orchard_after_install_callback
         mkdir -p "$_orchard_state_dir"; or return $status
         printf '%s\n' installing >"$pending_callback"; or return $status
@@ -726,11 +734,13 @@ function _orchard_cmd_install
             _orchard_install_pkg
         case '*'
             echo "Unsupported download type: $orchard_app_download_type"
-            exit 1
+            return 1
     end
-    test $status -ne 0; and exit 1
+    test $status -ne 0; and return 1
     echo "$orchard_app_display_name installed."
+end
 
+function _orchard_complete_install -a pending_callback
     if functions -q orchard_after_install_callback
         printf '%s\n' callback >"$pending_callback"; or return $status
     end
@@ -814,6 +824,11 @@ function _orchard_migrate_brew_apply
     set -l migrate_status 0
     for cask_id in $argv
         echo "Migrating Homebrew cask '$cask_id' to Orchard app '$cask_id'..."
+        if not _orchard_load_app "$cask_id"; or not _orchard_prepare_archive; or not _orchard_archive_valid
+            echo "Could not prepare '$cask_id'. Keeping the Homebrew cask." >&2
+            set migrate_status 1
+            continue
+        end
         brew uninstall --cask "$cask_id"
         if test $status -ne 0
             echo "Uninstall failed for Homebrew cask '$cask_id'; skipping." >&2
@@ -822,9 +837,17 @@ function _orchard_migrate_brew_apply
         end
 
         echo "Installing Orchard app '$cask_id'..."
-        orchard install "$cask_id"
-        if test $status -ne 0
-            echo "Orchard install failed for app '$cask_id'." >&2
+        set -l pending_callback "$_orchard_state_dir/$cask_id.after-install-pending"
+        if not _orchard_install_archive "$pending_callback"
+            echo "Orchard install failed for '$cask_id'. Restoring the Homebrew cask..." >&2
+            if brew install --cask "$cask_id"
+                rm -f -- "$pending_callback"
+            else
+                echo "Restore failed. Retry with brew install --cask $cask_id" >&2
+            end
+            set migrate_status 1
+        else if not _orchard_complete_install "$pending_callback"
+            echo "Setup failed. Retry with orchard install $cask_id" >&2
             set migrate_status 1
         end
     end

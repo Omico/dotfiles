@@ -79,7 +79,7 @@ When an app has an after-install callback, Orchard records the `installing` phas
 
 ### Homebrew migration failures
 
-`orchard migrate brew` returns the query error if `brew outdated` fails. During migration, it continues with other candidates after an uninstall or install failure, then returns a nonzero status if any candidate failed. Reporting packages without an Orchard definition does not clear that failure status. Migration does not restore an uninstalled cask when Orchard installation fails.
+`orchard migrate brew` returns the query error if `brew outdated` fails. During migration, it continues with other candidates after an uninstall or install failure, then returns a nonzero status if any candidate failed. Reporting packages without an Orchard definition does not clear that failure status. Orchard prepares and validates the archive before uninstalling each cask. If installation fails, Orchard tries to reinstall the cask through Homebrew. This may install a newer version. If only post-install setup fails, retry with `orchard install <app_id>`.
 
 ---
 

@@ -40,7 +40,7 @@ All callback names use the `_callback` suffix. Lifecycle: `orchard_<phase>_insta
 
 | Callback                                     | Description                                                                                                                                   |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `orchard_before_install_callback`            | Invoked once before download/install starts. Use for pre-install steps (e.g. close the app, remove old symlinks).                             |
+| `orchard_before_install_callback`            | Runs after archive preparation and before installation. Return a nonzero status to stop installation.                                         |
 | `orchard_after_install_callback`             | Invoked once after a successful `orchard install <app_id>`. Use for post-install steps (e.g. open app, symlink to PATH).                      |
 | `orchard_resolve_download_url_callback`      | Called once during `orchard install` (before download). Must set `orchard_app_download_url`. Leave URL empty in the app file when using this. |
 | `orchard_resolve_installed_version_callback` | Used by `orchard list` to show the installed version. Must echo the version string. Else read from Info.plist.                                |

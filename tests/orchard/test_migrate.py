@@ -19,6 +19,9 @@ class MigrationTests(unittest.TestCase):
         query: int = 0,
         uninstall: int = 0,
         install: int = 0,
+        prepare: int = 0,
+        restore: int = 0,
+        callback: int = 0,
         plan: bool = False,
     ):
         with tempfile.TemporaryDirectory(prefix="orchard-migrate-") as directory:
@@ -26,7 +29,17 @@ class MigrationTests(unittest.TestCase):
             apps = root / "config/orchard/apps"
             apps.mkdir(parents=True)
             for app in ("failed", "successful"):
-                _ = (apps / f"{app}.fish").write_text("")
+                _ = (apps / f"{app}.fish").write_text(
+                    f"""set -g orchard_app_id {app}
+set -g orchard_app_display_name {app}
+set -g orchard_app_download_type pkg
+set -g orchard_app_download_url https://example.invalid/{app}
+set -g orchard_app_bundle_path "$HOME/{app}.app"
+function orchard_after_install_callback
+    test {app} != failed; or return $callback_status
+end
+"""
+                )
             binaries = root / "bin"
             binaries.mkdir()
             for name, body in {
@@ -37,11 +50,21 @@ outdated)
 uninstall)
     echo "uninstall $3" >> "$HOME/calls"
     [ "$3" != failed ] || exit "$uninstall_status";;
+install)
+    echo "restore $3" >> "$HOME/calls"
+    exit "$restore_status";;
 esac
 """,
-                "orchard": """echo "install $2" >> "$HOME/calls"
-[ "$2" != failed ] || exit "$install_status"
-exit 0
+                "aria2c": "exit 0",
+                "pkgutil": """case "$2" in
+    */failed-*) exit "$prepare_status";;
+esac
+""",
+                "sudo": """case "$3" in
+    */failed-*) echo 'install failed' >> "$HOME/calls"; exit "$install_status";;
+    */successful-*) echo 'install successful' >> "$HOME/calls";;
+    *) exit 99;;
+esac
 """,
             }.items():
                 target = binaries / name
@@ -61,6 +84,11 @@ exit 0
                     "HOME": directory,
                     "XDG_CONFIG_HOME": str(root / "config"),
                     "PATH": str(binaries) + os.pathsep + os.environ["PATH"],
+                    "XDG_CACHE_HOME": str(root / "cache"),
+                    "XDG_STATE_HOME": str(root / "state"),
+                    "prepare_status": str(prepare),
+                    "restore_status": str(restore),
+                    "callback_status": str(callback),
                     "query_status": str(query),
                     "uninstall_status": str(uninstall),
                     "install_status": str(install),
@@ -91,6 +119,33 @@ exit 0
                 self.assertIn("missing", result.stdout)
                 if failed_stage == "uninstall":
                     self.assertNotIn("install failed", calls.splitlines())
+
+    def test_preparation_failure_keeps_cask(self):
+        result, calls = self.run_migration(prepare=1)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            calls.splitlines(), ["uninstall successful", "install successful"]
+        )
+
+    def test_restore_only_after_install_failure(self):
+        for restore in (0, 1):
+            result, calls = self.run_migration(install=9, restore=restore)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(
+                calls.splitlines(),
+                [
+                    "uninstall failed",
+                    "install failed",
+                    "restore failed",
+                    "uninstall successful",
+                    "install successful",
+                ],
+            )
+            self.assertEqual("Restore failed" in result.stderr, bool(restore))
+        result, calls = self.run_migration(callback=9)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("orchard install failed", result.stderr)
+        self.assertNotIn("restore", calls)
 
     def test_success_and_plan_return_zero(self):
         result, calls = self.run_migration()
