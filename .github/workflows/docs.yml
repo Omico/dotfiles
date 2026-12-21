@@ -1,7 +1,7 @@
 name: Deploy docs
 
 on:
-  push:
+  push: &docs-filter
     branches: [main]
     paths:
       - ".agents/skills/**"
@@ -13,18 +13,7 @@ on:
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
-  pull_request:
-    branches: [main]
-    paths:
-      - ".agents/skills/**"
-      - "AGENTS.md"
-      - ".markdownlint-cli2.yaml"
-      - ".github/workflows/docs.yml"
-      - "home/dot_agents/AGENTS.md"
-      - "docs/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
+  pull_request: *docs-filter
   workflow_dispatch:
 
 jobs:
@@ -62,27 +51,31 @@ jobs:
     concurrency:
       group: pages
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - id: check
-        name: Check branch head
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v6
+        if: github.event_name == 'push'
+
+      - name: Check for changes to documentation inputs
+        if: github.event_name == 'push'
+        id: check
+        shell: bash
         run: |
-          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
-            should_deploy=true
-          elif [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" -q .object.sha)" == "$GITHUB_SHA" ]]; then
-            should_deploy=true
-          else
-            should_deploy=false
+          git fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          changes=$(
+            yq -er0 '.on.push.paths[]' .github/workflows/docs.yml |
+              xargs -0 git diff --name-only "$GITHUB_SHA" FETCH_HEAD --
+          )
+          if [[ -z "$changes" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "should_deploy=$should_deploy" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to GitHub Pages
-        if: steps.check.outputs.should_deploy == 'true'
+        if: github.event_name == 'workflow_dispatch' || steps.check.outputs.current == 'true'
         id: deploy
         uses: actions/deploy-pages@v5
