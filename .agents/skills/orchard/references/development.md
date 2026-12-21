@@ -11,8 +11,10 @@ Read when changing the Orchard executable, install or validation flow, cache han
 - **Entrypoint**: `orchard` (Fish script on `PATH`; source path is repository-specific).
 - **Config**: `$XDG_CONFIG_HOME/orchard` (default `~/.config/orchard`). App definitions live in `apps/*.fish`.
 - **Cache**: `$XDG_CACHE_HOME/orchard` (default `~/.cache/orchard`). Downloaded archives and DMG mount points.
-- **State**: `$XDG_STATE_HOME/orchard` (default `~/.local/state/orchard`). Unset, empty, or relative values use the default. Pending after-install callbacks survive download cache cleanup.
+- **State**: `$XDG_STATE_HOME/orchard` (default `~/.local/state/orchard`). Pending after-install callbacks survive download cache cleanup.
 - **Platform**: macOS only (uses `hdiutil`, `ditto`, `installer`, `.app` paths).
+
+Orchard accepts only absolute XDG paths for configuration, cache, and state. Unset, empty, or relative values use the defaults above.
 
 ### Commands
 

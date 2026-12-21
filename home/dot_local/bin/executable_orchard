@@ -17,15 +17,15 @@
 # -----------------------------------------------------------------------------
 # Initialization
 # -----------------------------------------------------------------------------
-set -q XDG_CONFIG_HOME; or set XDG_CONFIG_HOME "$HOME/.config"
-set -q XDG_CACHE_HOME; or set XDG_CACHE_HOME "$HOME/.cache"
-if not string match -q '/*' -- "$XDG_STATE_HOME"
-    set XDG_STATE_HOME "$HOME/.local/state"
+function _orchard_xdg_dir -a base fallback
+    string match -q '/*' -- "$base"; or set base "$fallback"
+    printf '%s/orchard\n' "$base"
 end
-set -g _orchard_dir "$XDG_CONFIG_HOME/orchard"
+
+set -g _orchard_dir "$(_orchard_xdg_dir "$XDG_CONFIG_HOME" "$HOME/.config")"
 set -g _orchard_apps_dir "$_orchard_dir/apps"
-set -g _orchard_cache_dir "$XDG_CACHE_HOME/orchard"
-set -g _orchard_state_dir "$XDG_STATE_HOME/orchard"
+set -g _orchard_cache_dir "$(_orchard_xdg_dir "$XDG_CACHE_HOME" "$HOME/.cache")"
+set -g _orchard_state_dir "$(_orchard_xdg_dir "$XDG_STATE_HOME" "$HOME/.local/state")"
 
 # -----------------------------------------------------------------------------
 # Public API: orchard_fetch_* (callable from app .fish resolve callbacks)

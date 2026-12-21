@@ -119,21 +119,60 @@ class InstallTests(unittest.TestCase):
         )
         return result, target
 
-    def test_state_directory_uses_absolute_override_or_default(self):
-        default = str(self.root / ".local/state/orchard")
-        custom = self.root / "custom state"
+    def test_xdg_directories_use_absolute_overrides_or_defaults(self):
+        defaults = [
+            str(self.root / name / "orchard")
+            for name in (".config", ".cache", ".local/state")
+        ]
+        custom = self.root / "custom path"
         for value, expected in (
-            (None, default),
-            ("", default),
-            ("relative-state", default),
-            (str(custom), str(custom / "orchard")),
+            (None, defaults),
+            ("", defaults),
+            ("relative", defaults),
+            (str(custom), [str(custom / "orchard")] * 3),
         ):
             with self.subTest(value=value):
                 result = self.run_fish(
-                    'printf "%s\\n" "$_orchard_state_dir"', XDG_STATE_HOME=value
+                    'echo "$_orchard_dir"; echo "$_orchard_cache_dir"; echo "$_orchard_state_dir"',
+                    XDG_CONFIG_HOME=value,
+                    XDG_CACHE_HOME=value,
+                    XDG_STATE_HOME=value,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), expected)
+                self.assertEqual(result.stdout.splitlines(), expected)
+
+    def test_completions_use_the_same_config_root_without_changing_xdg(self):
+        completion = ROOT / "home/dot_config/fish/completions/orchard.fish"
+        for name in (".config", "relative", "custom path"):
+            apps = self.root / name / "orchard/apps"
+            apps.mkdir(parents=True)
+            (apps / f"{name.lstrip('.')}.fish").touch()
+        custom = str(self.root / "custom path")
+        for value, expected in (
+            ("", "config"),
+            ("relative", "config"),
+            (custom, "custom path"),
+        ):
+            with self.subTest(value=value):
+                result = self.run_fish(
+                    f"source {shlex.quote(str(completion))}\n"
+                    '__orchard_app_ids\necho "$XDG_CONFIG_HOME"',
+                    cwd=self.root,
+                    XDG_CONFIG_HOME=value,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), [expected, value])
+
+    def test_cleanup_ignores_relative_cache_in_working_directory(self):
+        marker = self.root / "tests/orchard/keep"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        result = self.run_fish(
+            "_orchard_cmd_cleanup", cwd=self.root, XDG_CACHE_HOME="tests"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(marker.exists())
+
 
     def test_failed_callback_is_resumed_without_reinstalling_the_bundle(self):
         self.env["XDG_STATE_HOME"] = "relative-state"

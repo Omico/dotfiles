@@ -3,8 +3,9 @@
 # Orchard completions for Fish shell
 
 function __orchard_app_ids
-    set -q XDG_CONFIG_HOME; or set XDG_CONFIG_HOME $HOME/.config
-    set -l apps_dir "$XDG_CONFIG_HOME/orchard/apps"
+    set -l config_home "$XDG_CONFIG_HOME"
+    string match -q '/*' -- "$config_home"; or set config_home "$HOME/.config"
+    set -l apps_dir "$config_home/orchard/apps"
     if test -d "$apps_dir"
         for f in $apps_dir/*.fish
             string replace -r '.*/([^/]+)\.fish$' '$1' -- $f
