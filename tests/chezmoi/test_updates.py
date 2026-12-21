@@ -126,8 +126,15 @@ class UpdateTests(unittest.TestCase):
                 config,
                 {"chezmoi": {"os": "linux", "arch": "amd64", "workingTree": directory}},
             )
-            prelude = """function git; echo 'hash refs/tags/v1'; end
-function gcl; exit 7; end
+            prelude = """function git
+    if test "$argv[1]" = ls-remote
+        echo 'hash refs/tags/v1'
+    else if test "$argv[1]" = clone; and test "$argv[3]" = "$HOME/Git/mcmilk/7-Zip-zstd"
+        return 7
+    else
+        return 1
+    end
+end
 """
             for status in (None, 1, 0):
                 with self.subTest(status=status):

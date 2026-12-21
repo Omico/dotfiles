@@ -39,7 +39,7 @@ set -a make_args USE_ASM=
 {{ end }}
 printf "Building 7-Zip Zstandard %s\n" "$tag"
 if not test -d "$source_dir/.git"
-    gcl "$repo_url"; or exit $status
+    git clone "$repo_url" "$source_dir"; or exit $status
 end
 git -C "$source_dir" fetch --force --tags origin; or exit $status
 git -C "$source_dir" -c advice.detachedHead=false checkout --force "$tag"; or exit $status
