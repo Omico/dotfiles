@@ -14,7 +14,7 @@ if test -z "$tag"; or test "$tag" = "$remote_tags[1]"
 end
 
 if test -f "$stamp_path"; and test (string trim < "$stamp_path") = "$tag"
-    exit 0
+    test -x "$install_dir/7z"; and "$install_dir/7z" i >/dev/null 2>&1; and exit 0
 end
 
 {{ $makefile_os := get (dict "darwin" "mac" "linux" "gcc") .chezmoi.os -}}

@@ -111,6 +111,42 @@ class UpdateTests(unittest.TestCase):
             calls = root / "calls"
             return result, calls.read_text().splitlines() if calls.exists() else []
 
+    def test_matching_7zip_tag_requires_a_working_binary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "chezmoi.toml"
+            _ = config.write_text("")
+            stamp = root / ".cache/7zip-zstd/tag"
+            stamp.parent.mkdir(parents=True)
+            _ = stamp.write_text("v1\n")
+            binary = root / ".local/bin/7z"
+            binary.parent.mkdir(parents=True)
+            script = render_script(
+                ROOT / "home/run_after_90-update-7zip-zstd.fish.tmpl",
+                config,
+                {"chezmoi": {"os": "linux", "arch": "amd64", "workingTree": directory}},
+            )
+            prelude = """function git; echo 'hash refs/tags/v1'; end
+function gcl; exit 7; end
+"""
+            for status in (None, 1, 0):
+                with self.subTest(status=status):
+                    if status is not None:
+                        _ = binary.write_text(
+                            f'#!/bin/sh\n[ "$1" = i ] || exit 2\nexit {status}\n'
+                        )
+                        binary.chmod(0o755)
+                    result = subprocess.run(
+                        [str(FISH), "--no-config", "-c", prelude + script],
+                        env={**os.environ, "HOME": directory},
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(
+                        result.returncode, 0 if status == 0 else 7, result.stderr
+                    )
+
     def test_apply_and_update_script_groups(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
