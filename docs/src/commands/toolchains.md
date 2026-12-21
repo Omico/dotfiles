@@ -102,6 +102,6 @@ Python development uses uv-managed interpreters (`UV_MANAGED_PYTHON=true`). On m
 
 The Fuck uses Python 3.11 because it imports `distutils`, which is unavailable in Python 3.12 and later.
 
-Each `chezmoi apply` on macOS and Linux updates the standalone uv binary, upgrades all uv-managed Python versions to their latest patch releases, and upgrades all installed uv tools while preserving their interpreter and version requirements. The update stops at the first failed step and reports its exit status.
+Each `chezmoi update` on macOS and Linux updates the standalone uv binary, upgrades all uv-managed Python versions to their latest patch releases, and upgrades all installed uv tools while preserving their interpreter and version requirements. The update stops at the first failed step and reports its exit status.
 
 Keep Python test tools in each project's development dependencies. In this repository, run `uv run --locked pytest`; do not install pytest globally.

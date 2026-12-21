@@ -10,7 +10,7 @@ Ignored files are JSON arrays of top-level setting key strings. Missing ignored 
 
 ## Apply pipeline
 
-`home/run_after_90-vscode-settings.fish.tmpl` processes both Code and Cursor together. Apply authorization must cover both; a source edit can target one app while preserving the other app's effective values.
+`home/run_after_90-apply-vscode-settings.fish.tmpl` processes both Code and Cursor together. Apply authorization must cover both; a source edit can target one app while preserving the other app's effective values.
 
 Apply uses the private Fish helpers in `app-settings/apply.fish`:
 

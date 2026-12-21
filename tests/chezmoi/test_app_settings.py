@@ -43,7 +43,7 @@ class AppSettingsTests(unittest.TestCase):
 
     def run_hook(self, app, *, platform="linux", run_status=0, install_status=0):
         script = render_script(
-            ROOT / f"home/run_after_90-{app}-settings.fish.tmpl",
+            ROOT / f"home/run_after_90-apply-{app}-settings.fish.tmpl",
             self.config,
             {"chezmoi": {"os": platform, "sourceDir": str(self.repository / "home")}},
         )

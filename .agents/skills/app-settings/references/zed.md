@@ -10,7 +10,7 @@ Ignored keys are removed from the shared input during Apply. Preserve the existi
 
 ## Apply
 
-`home/run_after_90-zed-settings.fish.tmpl` sources `app-settings/apply.fish` and runs its Zed Apply helper during `chezmoi apply` on macOS and Linux, including WSL.
+`home/run_after_90-apply-zed-settings.fish.tmpl` sources `app-settings/apply.fish` and runs its Zed Apply helper during `chezmoi apply` on macOS and Linux, including WSL.
 
 Apply shallowly overrides live top-level values. Live-only keys remain, and managed top-level values replace entire existing values. It parses live JSONC, prepares canonical JSON, and replaces the target atomically; unchanged files are untouched.
 

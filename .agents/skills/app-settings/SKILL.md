@@ -5,7 +5,7 @@ description: Edit managed Codex, Code/Cursor, and Zed preferences in app-setting
 
 # Application settings
 
-Maintain the repository's top-level `app-settings/` as the source of managed preferences. Platform-gated `home/run_after_90-*-settings.fish.tmpl` scripts apply these preferences during `chezmoi apply`. Applications keep their existing live configuration paths.
+Maintain the repository's top-level `app-settings/` as the source of managed preferences. Platform-gated `home/run_after_90-apply-*-settings.fish.tmpl` scripts apply these preferences during `chezmoi apply`. Applications keep their existing live configuration paths.
 
 ## Operation and scope
 

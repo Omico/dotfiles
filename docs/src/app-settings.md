@@ -4,9 +4,9 @@ Edit the managed preferences under `app-settings/`, then run `chezmoi apply`. Se
 
 | Applications | Source | Lifecycle script |
 | --- | --- | --- |
-| Codex | `app-settings/codex/settings.shared.toml` | `run_after_90-codex-settings.fish.tmpl` |
-| Code and Cursor | `app-settings/vscode-based/` | `run_after_90-vscode-settings.fish.tmpl` |
-| Zed | `app-settings/zed/` | `run_after_90-zed-settings.fish.tmpl` |
+| Codex | `app-settings/codex/settings.shared.toml` | `run_after_90-apply-codex-settings.fish.tmpl` |
+| Code and Cursor | `app-settings/vscode-based/` | `run_after_90-apply-vscode-settings.fish.tmpl` |
+| Zed | `app-settings/zed/` | `run_after_90-apply-zed-settings.fish.tmpl` |
 
 Live settings are not imported into the repository. `chezmoi_add_configs` only collects its other managed configuration files. To share a preference changed in an application, edit the corresponding repository source; the next Apply restores managed values.
 

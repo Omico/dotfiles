@@ -18,7 +18,7 @@ Each selected leaf overrides that live field on Apply; arrays replace as a unit.
 
 ## Apply
 
-`home/run_after_90-codex-settings.fish.tmpl` invokes `uv run --script` on `app-settings/codex/apply.py` during `chezmoi apply`. The existing uv wrapper installs uv on first use. Application shutdown is not required.
+`home/run_after_90-apply-codex-settings.fish.tmpl` invokes `uv run --script` on `app-settings/codex/apply.py` during `chezmoi apply`. The existing uv wrapper installs uv on first use. Application shutdown is not required.
 
 The helper backs up changed live files, checks source/live snapshots before atomic replacement, and uses a lock for other helper invocations. Its lock does not coordinate other applications. If a file changes during Apply, report the failure and run it again. Applications can later rewrite shared fields; the next Apply restores shared values.
 

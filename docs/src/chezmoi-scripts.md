@@ -2,11 +2,20 @@
 
 ## Naming
 
-Use `run_[once_|onchange_]<before|after>_<NN>-<purpose>.fish[.tmpl]`; brackets mark optional parts. Use two-digit priorities and lowercase kebab-case purposes. Include platform or release qualifiers only when needed, and enforce them in template conditions. Fish scripts start with `#!/usr/bin/env fish`; add `.tmpl` when rendering is required.
+Use `run_after_<NN>-<group>-<purpose>.fish[.tmpl]` for recurring after scripts. The priority comes first to preserve execution order across groups.
+
+| Group | `chezmoi apply` | `chezmoi update` | Example |
+| --- | --- | --- | --- |
+| `apply` | Yes | Yes | `run_after_10-apply-darwin-environment.fish.tmpl` |
+| `update` | No | Yes | `run_after_90-update-pnpm.fish` |
+
+`home/.chezmoiignore.tmpl` excludes update targets unless the command is `update`. Use the group name instead of adding a command check to each script. Neither group runs with `update --apply=false` or `--exclude=scripts`.
+
+For other scripts, use `run_[once_|onchange_]<before|after>_<NN>-<purpose>.fish[.tmpl]`. Brackets mark optional parts. Use two-digit priorities and lowercase kebab-case purposes. Include platform or release qualifiers only when needed, and enforce them in template conditions. Fish scripts start with `#!/usr/bin/env fish`; add `.tmpl` when rendering is required.
 
 ## Priority
 
-Choose the phase first: `before` precedes file application; `after` follows it. Within the same directory and phase, lower numbers run first; equal numbers sort by purpose. Keep dependent scripts in the same directory. See [chezmoi application order](https://www.chezmoi.io/reference/application-order/).
+Choose the phase first: `before` precedes file application; `after` follows it. Within the same directory and phase, lower numbers run first; equal numbers sort by the rest of the target name. Keep dependent scripts in the same directory. See [chezmoi application order](https://www.chezmoi.io/reference/application-order/).
 
 These bands are repository conventions:
 
@@ -24,28 +33,30 @@ Start at the band's lowest number. Splitting a script preserves its priority: in
 
 ## Execution
 
-- **Frequency:** No condition runs on every apply; `once` runs content without a successful record; `onchange` runs new or changed rendered content. Renaming alone does not rerun successful `once` content, nor does reverting to previously successful content. See [chezmoi script behavior](https://www.chezmoi.io/user-guide/use-scripts-to-perform-actions/).
+- **Frequency:** Recurring scripts run on each matching application; `once` runs content without a successful record; `onchange` runs new or changed rendered content. Renaming alone does not rerun successful `once` content, nor does reverting to previously successful content. See [chezmoi script behavior](https://www.chezmoi.io/user-guide/use-scripts-to-perform-actions/).
 - **Recovery:** Scripts must tolerate retries and repeated execution. Consumers check required state even when prerequisite scripts are skipped.
 - **Default shell:** The setup script reads the account's login shell with `dscl` on macOS or `getent` on Linux. It registers Fish in `/etc/shells` when missing and calls `chsh` only when the account uses another shell. Account lookup and shell registry failures stop setup so chezmoi can retry.
-- **Updates:** Homebrew, Node.js, Python, Rust, APT, Snap, and 7-Zip Zstandard updates return a nonzero status when an update step fails, so `chezmoi apply` reports the failure. Node.js and Snap updates are skipped when their tools are absent.
-- **sccache:** On macOS, `run_after_90-sccache.fish.tmpl` bootstraps the per-user LaunchAgent when a graphical session is available. A loaded job stays in place only when its program arguments, stderr path, and environment match the applied plist. A mismatch boots that job out and bootstraps it again. A missing graphical session waits for the next login. Bootout and bootstrap failures return their status.
+- **Updates:** Homebrew, Node.js, pnpm, Python, Rust, APT, Snap, and 7-Zip Zstandard updates return a nonzero status when an update step fails, so `chezmoi update` reports the failure. Node.js, pnpm, and Snap updates are skipped when their tools are absent.
+- **sccache:** On macOS, `run_after_91-apply-sccache.fish.tmpl` runs after Rust maintenance at priority 90 so it can bootstrap the per-user LaunchAgent when a graphical session is available. A loaded job stays in place only when its program arguments, stderr path, and environment match the applied plist. A mismatch boots that job out and bootstraps it again. A missing graphical session waits for the next login. Bootout and bootstrap failures return their status.
 - **Templates:** Empty or whitespace-only output skips execution. Templates are evaluated before scripts run; check state created during the same apply at runtime. Include inputs that should trigger `onchange` in rendered content.
 
 ## Package installation
 
 `home/.chezmoidata/darwin.toml` owns the macOS bootstrap formulae and initial Orchard app selection. `home/.chezmoidata/ubuntu.toml` owns the Ubuntu Noble APT list. Their `run_onchange_` scripts render these lists into commands, so changing the relevant list reruns its installer, including when reverting to a previously used list. Removing a list entry does not uninstall the package. Empty lists skip installation. The complete Homebrew environment remains in `Brewfile`; routine update scripts retain their existing behavior.
 
-The macOS bootstrap installs fnm before Node maintenance so the first apply can install Node.js LTS. Ubuntu Noble configures third-party APT sources before the package batch. Separate `run_once_after_30-ubuntu-noble-*.fish.tmpl` scripts install applications distributed outside APT, skip existing executables, and propagate failures.
+The macOS bootstrap installs fnm. Node.js LTS installation and upgrades run during `chezmoi update`. Ubuntu Noble configures third-party APT sources before the package batch. Separate `run_once_after_30-ubuntu-noble-*.fish.tmpl` scripts install applications distributed outside APT, skip existing executables, and propagate failures.
 
 `run_onchange_after_30-python.fish.tmpl` installs uv-managed Python 3.11 and 3.13 on macOS and Linux, sets 3.13 as the default interpreter, and installs The Fuck through `uv tool install`. On macOS, it also installs YubiKey Manager with uv-managed Python 3.13. Each failed step stops the script; successful steps can be retried. Project test dependencies remain in `pyproject.toml` and `uv.lock`.
 
-`run_after_90-python.fish.tmpl` runs on every apply on macOS and Linux. It updates the standalone uv binary first so its Python download metadata is current, upgrades all uv-managed Python versions to their latest available patch releases, then upgrades all uv-managed tools while retaining their interpreter and version requirements. A failed step stops the script and returns its status.
+During `chezmoi update`, `run_after_90-update-pnpm.fish` skips pnpm if no executable is on `PATH`. Otherwise it runs `pnpm self-update` from `/` to preserve project version declarations. A failure stops the update.
 
-`run_after_90-7zip-zstd.fish.tmpl` runs on every apply on macOS and Linux. It builds the latest [7-Zip Zstandard](https://github.com/mcmilk/7-Zip-zstd) tag in `$HOME/Git/mcmilk/7-Zip-zstd`. A missing checkout is cloned with `gcl`. The Alone2 program is installed as `7z` in `$HOME/.local/bin`. On macOS this script replaces Homebrew `sevenzip`. The tag is recorded at `.cache/7zip-zstd/tag` in the chezmoi working tree. A matching tag skips the build. A changed tag builds again. A failed fetch, build, or install returns that status so the next apply retries.
+`run_after_90-update-python.fish.tmpl` runs during `chezmoi update` on macOS and Linux. It updates the standalone uv binary first so its Python download metadata is current, upgrades all uv-managed Python versions to their latest available patch releases, then upgrades all uv-managed tools while retaining their interpreter and version requirements. A failed step stops the script and returns its status.
+
+`run_after_90-update-7zip-zstd.fish.tmpl` runs during `chezmoi update` on macOS and Linux. It builds the latest [7-Zip Zstandard](https://github.com/mcmilk/7-Zip-zstd) tag in `$HOME/Git/mcmilk/7-Zip-zstd`. A missing checkout is cloned with `gcl`. The Alone2 program is installed as `7z` in `$HOME/.local/bin`. On macOS this script replaces Homebrew `sevenzip`. The tag is recorded at `.cache/7zip-zstd/tag` in the chezmoi working tree. A matching tag skips the build. A changed tag builds again. A failed fetch, build, or install returns that status so the next update retries.
 
 ## Application settings
 
-`run_after_90-codex-settings.fish.tmpl`, `run_after_90-vscode-settings.fish.tmpl`, and `run_after_90-zed-settings.fish.tmpl` apply [managed application preferences](./app-settings) on macOS and Linux, including WSL. Each resolves its source files from the repository and propagates failures. Code and Cursor remain one transactional pair. The scripts run on every apply; live settings are not imported back into the repository.
+`run_after_90-apply-codex-settings.fish.tmpl`, `run_after_90-apply-vscode-settings.fish.tmpl`, and `run_after_90-apply-zed-settings.fish.tmpl` apply [managed application preferences](./app-settings) on macOS and Linux, including WSL. Each resolves its source files from the repository and propagates failures. Code and Cursor remain one transactional pair. The scripts run on every apply; live settings are not imported back into the repository.
 
 ## macOS configuration
 

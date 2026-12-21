@@ -36,6 +36,7 @@ class UpdateTests(unittest.TestCase):
             for command in (
                 "brew",
                 "mas",
+                "pnpm",
                 "fnm",
                 "rustup",
                 "rustc",
@@ -85,6 +86,13 @@ class UpdateTests(unittest.TestCase):
                     )
                     + "\n"
                 )
+            if "pnpm" in name:
+                fish = ROOT / "home/dot_config/fish"
+                prelude = (
+                    'set -gx PNPM_HOME "$HOME"\n'
+                    f"source {shlex.quote(str(fish / 'exact_conf.d/00-core-functions.fish'))}\n"
+                    f"source {shlex.quote(str(fish / 'exact_functions/pnpm.fish'))}\n"
+                )
             if "node" in name:
                 prelude = "function fnm-upgrade-latest-lts; fnm upgrade; end\n"
             result = subprocess.run(
@@ -101,6 +109,63 @@ class UpdateTests(unittest.TestCase):
             )
             calls = root / "calls"
             return result, calls.read_text().splitlines() if calls.exists() else []
+
+    def test_apply_and_update_script_groups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            source.mkdir()
+            shutil.copy2(ROOT / "home/.chezmoiignore.tmpl", source)
+            for script in (ROOT / "home").glob("run_after_*"):
+                purpose = script.name.split("-", 2)[2].split(".")[0]
+                (source / script.name).write_text(f"#!/bin/sh\necho {purpose}\n")
+            config = root / "chezmoi.toml"
+            config.write_text('[update]\ncommand = "true"\n')
+
+            def run(operation):
+                return subprocess.check_output(
+                    [str(CHEZMOI), "-S", source, "-D", root, "-c", config, operation],
+                    env={**os.environ, "HOME": directory},
+                    text=True,
+                ).splitlines()
+
+            apply = run("apply")
+            update = run("update")
+            self.assertEqual(
+                set(apply),
+                {
+                    "darwin-environment",
+                    "linux-environment",
+                    "codex-settings",
+                    "vscode-settings",
+                    "zed-settings",
+                    "sccache",
+                },
+            )
+            self.assertEqual(
+                set(update),
+                set(apply)
+                | {
+                    "7zip-zstd",
+                    "homebrew",
+                    "node",
+                    "pnpm",
+                    "python",
+                    "rust",
+                    "ubuntu-apt",
+                    "ubuntu-snap",
+                },
+            )
+            self.assertLess(update.index("rust"), update.index("sccache"))
+
+    def test_pnpm_self_update_skips_missing_and_propagates_failure(self):
+        script = "run_after_90-update-pnpm.fish"
+        result, calls = self.run_update(script, missing=("pnpm",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, [])
+        result, calls = self.run_update(script, "pnpm --dir / self-update")
+        self.assertEqual(calls, ["pnpm --dir / self-update"])
+        self.assertEqual(result.returncode, 7, result.stderr)
 
     def test_python_setup_stops_at_each_failed_step(self):
         steps = [
@@ -138,10 +203,12 @@ class UpdateTests(unittest.TestCase):
         ]
         for index, step in enumerate(steps):
             with self.subTest(step=step):
-                result, calls = self.run_update("run_after_90-python.fish.tmpl", step)
+                result, calls = self.run_update(
+                    "run_after_90-update-python.fish.tmpl", step
+                )
                 self.assertEqual(result.returncode, 7, result.stderr)
                 self.assertEqual(calls, steps[: index + 1])
-        result, calls = self.run_update("run_after_90-python.fish.tmpl")
+        result, calls = self.run_update("run_after_90-update-python.fish.tmpl")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, steps)
 
@@ -149,7 +216,7 @@ class UpdateTests(unittest.TestCase):
         for platform in ("linux", "windows"):
             with self.subTest(platform=platform):
                 result, calls = self.run_update(
-                    "run_after_90-python.fish.tmpl", platform=platform
+                    "run_after_90-update-python.fish.tmpl", platform=platform
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(bool(calls), platform == "linux")
@@ -164,11 +231,13 @@ class UpdateTests(unittest.TestCase):
         ]
         for index, step in enumerate(steps):
             with self.subTest(step=step):
-                result, calls = self.run_update("run_after_90-homebrew.fish.tmpl", step)
+                result, calls = self.run_update(
+                    "run_after_90-update-homebrew.fish.tmpl", step
+                )
                 self.assertEqual(result.returncode, 7, result.stderr)
                 self.assertEqual(calls, steps[: index + 1])
         result, calls = self.run_update(
-            "run_after_90-homebrew.fish.tmpl", missing=("mas",)
+            "run_after_90-update-homebrew.fish.tmpl", missing=("mas",)
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, steps[:-1])
@@ -182,16 +251,20 @@ class UpdateTests(unittest.TestCase):
         ]
         for index, step in enumerate(steps):
             with self.subTest(step=step):
-                result, calls = self.run_update("run_after_90-rust.fish.tmpl", step)
+                result, calls = self.run_update(
+                    "run_after_90-update-rust.fish.tmpl", step
+                )
                 self.assertEqual(result.returncode, 7, result.stderr)
                 self.assertEqual(calls, steps[: index + 1])
-        result, _ = self.run_update("run_after_90-rust.fish.tmpl", missing=("rustc",))
+        result, _ = self.run_update(
+            "run_after_90-update-rust.fish.tmpl", missing=("rustc",)
+        )
         self.assertEqual(result.returncode, 1, result.stderr)
 
     def test_node_and_snap_propagate_failure_and_skip_absent_tools(self):
         for name, step, tool in (
-            ("run_after_90-node.fish", "fnm upgrade", "fnm"),
-            ("run_after_90-ubuntu-snap.fish.tmpl", "sudo snap refresh", "snap"),
+            ("run_after_90-update-node.fish", "fnm upgrade", "fnm"),
+            ("run_after_90-update-ubuntu-snap.fish.tmpl", "sudo snap refresh", "snap"),
         ):
             with self.subTest(script=name):
                 result, _ = self.run_update(name, step)
@@ -202,7 +275,7 @@ class UpdateTests(unittest.TestCase):
 
     def test_rust_bootstrap_activates_cargo_path_in_the_same_process(self):
         result, calls = self.run_update(
-            "run_after_90-rust.fish.tmpl", bootstrap_rust=True
+            "run_after_90-update-rust.fish.tmpl", bootstrap_rust=True
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -217,10 +290,10 @@ class UpdateTests(unittest.TestCase):
 
     def test_all_scripts_return_zero_on_success(self):
         for name in (
-            "run_after_90-homebrew.fish.tmpl",
-            "run_after_90-rust.fish.tmpl",
-            "run_after_90-node.fish",
-            "run_after_90-ubuntu-snap.fish.tmpl",
+            "run_after_90-update-homebrew.fish.tmpl",
+            "run_after_90-update-rust.fish.tmpl",
+            "run_after_90-update-node.fish",
+            "run_after_90-update-ubuntu-snap.fish.tmpl",
         ):
             with self.subTest(script=name):
                 result, _ = self.run_update(name)
@@ -255,7 +328,7 @@ esac
                 "source " + shlex.quote(str(ROOT / path))
                 for path in (
                     "home/dot_config/fish/exact_functions/fnm-upgrade-latest-lts.fish",
-                    "home/run_after_90-node.fish",
+                    "home/run_after_90-update-node.fish",
                 )
             )
             result = subprocess.run(
@@ -392,7 +465,7 @@ class SccacheAgentTests(unittest.TestCase):
             config = root / "chezmoi.toml"
             config.write_text("")
             script = render_script(
-                ROOT / "home/run_after_90-sccache.fish.tmpl",
+                ROOT / "home/run_after_91-apply-sccache.fish.tmpl",
                 config,
                 {"chezmoi": {"os": "darwin"}},
             )
