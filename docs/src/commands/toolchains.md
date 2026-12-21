@@ -54,9 +54,9 @@ Downloads use unique temporary files in `$TMPDIR` (or `/tmp` when unset or empty
 
 **Platforms:** Unix (`linux`, `darwin`, `wsl`)
 
-Install the latest Node.js LTS with `fnm`, set it as default, and remove other installed versions. Then upgrade npm to the latest release and install or upgrade `pnpm` to the latest release through `corepack`.
+Install the latest Node.js LTS with `fnm`, set it as default, and remove other installed versions. Then upgrade npm to the latest release.
 
-Stop at the first failed install, activation, removal, npm upgrade, or Corepack setup step and return its error status to the caller.
+Stop at the first failed install, activation, removal, or npm upgrade step and return its error status to the caller.
 
 ## `gradle-or-gradlew`
 
@@ -69,6 +69,14 @@ Walk up from the current directory for an executable `gradlew`, stopping at a `.
 **Platforms:** Unix (`linux`, `darwin`, `wsl`)
 
 Ensure `~/.local/bin/mise` exists (official install script on first use), then forward arguments to mise. First install also activates mise in the current session. Later shells activate from `conf.d/20-mise.fish` when `mise` is on `PATH`. Global `auto_update` is tracked in `~/.config/mise/config.toml`.
+
+## `pnpm`
+
+**Platforms:** Unix (`linux`, `darwin`, `wsl`)
+
+On first use, run the [official installer](https://pnpm.io/installation) to install standalone pnpm. Fish uses `PNPM_HOME` if set, then `$XDG_DATA_HOME/pnpm`. Otherwise it uses `~/Library/pnpm` on macOS and `~/.local/share/pnpm` on Linux and WSL. Fish adds the selected directory’s `bin` subdirectory to `PATH`. The installer leaves shell configuration unchanged.
+
+Projects can use `devEngines.packageManager` with `onFail` set to `download` to select and download pnpm automatically. Run `pnpm self-update` outside a project to upgrade the standalone installation.
 
 ## `rustup`
 

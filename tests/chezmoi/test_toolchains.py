@@ -55,6 +55,65 @@ class ShellToolchainTests(unittest.TestCase):
             check=False,
         )
 
+    def test_pnpm_home_matches_installer_precedence(self):
+        for platform, home, data, expected in (
+            ("darwin", "/custom", "/data", "/custom"),
+            ("darwin", "", "/data", "/data/pnpm"),
+            ("darwin", "", "", f"{self.root}/Library/pnpm"),
+            ("linux", "", "", f"{self.root}/.local/share/pnpm"),
+        ):
+            with self.subTest(platform=platform, home=home, data=data):
+                self.env.update(
+                    fish_platform=platform, PNPM_HOME=home, XDG_DATA_HOME=data
+                )
+                result = self.run_fish(
+                    "../exact_conf.d/99-pnpm.fish", 'echo "$PNPM_HOME" "$PATH[1]"'
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, f"{expected} {expected}/bin\n")
+
+    def check_pnpm(self, setup):
+        self.env.pop("PNPM_HOME", None)
+        self.env.pop("XDG_DATA_HOME", None)
+        self.env["fish_platform"] = "darwin"
+        conf = self.root / "config/fish/conf.d"
+        conf.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(FUNCTIONS.parent / "exact_conf.d/99-pnpm.fish", conf)
+        result = self.run_fish(
+            "../exact_conf.d/00-core-functions.fish",
+            f"""
+            {setup}
+            source {shlex.quote(str(FUNCTIONS / "pnpm.fish"))}
+            pnpm --version; or exit 1
+            /bin/sh -c 'pnpm child'
+            """,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "--version\nchild\n")
+
+    def test_pnpm_installed_by_another_shell_after_startup(self):
+        self.check_pnpm("""
+            source "$__fish_config_dir/conf.d/99-pnpm.fish"
+            /bin/mkdir -p "$PNPM_HOME/bin"
+            /bin/ln -s /bin/echo "$PNPM_HOME/bin/pnpm"
+        """)
+
+    def test_pnpm_first_use_before_shell_restart(self):
+        self.env["PATH"] += ":/usr/bin:/bin"
+        self.executable(
+            "curl",
+            """#!/bin/sh
+cat <<'EOF'
+test "$PNPM_NO_MODIFY_PATH" = 1 || exit 1
+mkdir -p "$PNPM_HOME/bin"
+ln -s /bin/echo "$PNPM_HOME/bin/pnpm"
+EOF
+""",
+        )
+        for setup in ("", 'set -gx PNPM_HOME "$HOME/custom"'):
+            with self.subTest(setup=setup):
+                self.check_pnpm(setup)
+
     def test_brew_backup_stops_at_each_failed_step(self):
         self.executable(
             "brew", '#!/bin/sh\necho export >> "$HOME/calls"\nexit "$brew_status"\n'

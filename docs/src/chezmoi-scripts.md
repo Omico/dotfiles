@@ -35,7 +35,7 @@ Start at the band's lowest number. Splitting a script preserves its priority: in
 
 `home/.chezmoidata/darwin.toml` owns the macOS bootstrap formulae and initial Orchard app selection. `home/.chezmoidata/ubuntu.toml` owns the Ubuntu Noble APT list. Their `run_onchange_` scripts render these lists into commands, so changing the relevant list reruns its installer, including when reverting to a previously used list. Removing a list entry does not uninstall the package. Empty lists skip installation. The complete Homebrew environment remains in `Brewfile`; routine update scripts retain their existing behavior.
 
-The macOS bootstrap installs fnm before Node maintenance so the first apply can install Node.js LTS and pnpm. Ubuntu Noble configures third-party APT sources before the package batch. Separate `run_once_after_30-ubuntu-noble-*.fish.tmpl` scripts install applications distributed outside APT, skip existing executables, and propagate failures.
+The macOS bootstrap installs fnm before Node maintenance so the first apply can install Node.js LTS. Ubuntu Noble configures third-party APT sources before the package batch. Separate `run_once_after_30-ubuntu-noble-*.fish.tmpl` scripts install applications distributed outside APT, skip existing executables, and propagate failures.
 
 `run_onchange_after_30-python.fish.tmpl` installs uv-managed Python 3.11 and 3.13 on macOS and Linux, sets 3.13 as the default interpreter, and installs The Fuck through `uv tool install`. On macOS, it also installs YubiKey Manager with uv-managed Python 3.13. Each failed step stops the script; successful steps can be retried. Project test dependencies remain in `pyproject.toml` and `uv.lock`.
 

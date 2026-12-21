@@ -229,32 +229,18 @@ class UpdateTests(unittest.TestCase):
 
 @unittest.skipUnless(FISH, "fish is required")
 class NodeUpgradeTests(unittest.TestCase):
-    def run_node(self, failed_command="", *, corepack=True, pnpm=False):
+    def run_node(self, failed_command=""):
         with tempfile.TemporaryDirectory(prefix="node-upgrade-") as directory:
             root = Path(directory)
             binaries = root / "bin"
             binaries.mkdir()
-            corepack_stub = root / "corepack-stub"
-            corepack_stub.write_text(
-                '#!/bin/sh\necho "corepack $*" >> "$HOME/calls"\n'
-                '[ "corepack $*" != "$failed_command" ] || exit 7\nexit 0\n'
-            )
-            corepack_stub.chmod(0o755)
-            if corepack:
-                shutil.copy2(corepack_stub, binaries / "corepack")
-            if pnpm:
-                (binaries / "pnpm").write_text("#!/bin/sh\nexit 0\n")
-                (binaries / "pnpm").chmod(0o755)
             bodies = {
                 "fnm": """case "$1" in
 list) printf '* v24.0.0 default\\n* v22.0.0\\n';;
 list-remote) echo v24.0.0;;
 esac
 """,
-                "npm": """case "$*" in
-"install -g corepack@latest") /bin/cp "$HOME/corepack-stub" "$HOME/bin/corepack";;
-esac
-""",
+                "npm": "",
             }
             for name, body in bodies.items():
                 binary = binaries / name
@@ -292,28 +278,16 @@ esac
             "fnm default v24.0.0",
             "fnm uninstall v22.0.0",
             "npm install -g npm@latest",
-            "npm install -g corepack@latest",
-            "corepack enable",
-            "corepack install -g pnpm@latest",
         ):
             with self.subTest(command=command):
-                result, calls = self.run_node(
-                    command, corepack=not command.startswith("npm")
-                )
+                result, calls = self.run_node(command)
                 self.assertEqual(result.returncode, 7, result.stderr)
                 self.assertEqual(calls[-1], command)
 
-    def test_success_upgrades_npm_and_pnpm(self):
-        result, calls = self.run_node(corepack=False)
+    def test_node_update_finishes_with_npm(self):
+        result, calls = self.run_node()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("npm install -g npm@latest", calls)
-        self.assertIn("npm install -g corepack@latest", calls)
-        self.assertEqual(calls[-1], "corepack install -g pnpm@latest")
-        result, calls = self.run_node(pnpm=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("npm install -g npm@latest", calls)
-        self.assertNotIn("npm install -g corepack@latest", calls)
-        self.assertEqual(calls[-1], "corepack install -g pnpm@latest")
+        self.assertEqual(calls[-1], "npm install -g npm@latest")
 
 
 @unittest.skipUnless(FISH and CHEZMOI, "fish and chezmoi are required")
