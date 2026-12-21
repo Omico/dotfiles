@@ -17,13 +17,8 @@ on run arguments
         end if
         set default settings to settings set themeName
 
-        set openedWindows to id of every window
-        repeat with windowID in openedWindows
-            if initialWindows contains (contents of windowID) then
-                set current settings of tabs of (every window whose id is windowID) to settings set themeName
-            else
-                close (every window whose id is windowID)
-            end if
+        repeat with windowID in initialWindows
+            set current settings of tabs of (every window whose id is windowID) to settings set themeName
         end repeat
     end tell
 end run
