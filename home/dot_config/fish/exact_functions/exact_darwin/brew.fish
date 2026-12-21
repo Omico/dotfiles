@@ -11,7 +11,7 @@ function brew-backup --description "Backup Homebrew bundle to Brewfile"
             return 0
         case 1
             chezmoi git -- add "$brewfile"; or return $status
-            chezmoi git -- commit -m "Update Brewfile"
+            chezmoi git -- commit --only -m "Update Brewfile" -- "$brewfile"
         case '*'
             return $diff_status
     end

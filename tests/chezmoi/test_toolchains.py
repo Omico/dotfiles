@@ -131,6 +131,41 @@ EOF
             with self.subTest(setup=setup):
                 self.check_pnpm(setup)
 
+    def test_brew_backup_only_commits_brewfile(self):
+        repo = self.root / ".local/share/chezmoi"
+        repo.mkdir(parents=True)
+        self.env.update(
+            PATH=str(self.binaries) + os.pathsep + os.environ["PATH"],
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_AUTHOR_NAME="Test",
+            GIT_AUTHOR_EMAIL="test@example.invalid",
+            GIT_COMMITTER_NAME="Test",
+            GIT_COMMITTER_EMAIL="test@example.invalid",
+        )
+
+        def git(*args: str):
+            return subprocess.check_output(
+                ["git", *args], cwd=repo, env=self.env, text=True
+            ).strip()
+
+        _ = git("init", "-q")
+        _ = (repo / "Brewfile").write_text("old")
+        _ = git("add", "Brewfile")
+        _ = git("commit", "-qm", "Initial")
+        _ = (repo / "notes").write_text("staged")
+        _ = git("add", "notes")
+        self.executable(
+            "brew", '#!/bin/sh\necho new > "$HOME/.local/share/chezmoi/Brewfile"\n'
+        )
+        self.executable(
+            "chezmoi",
+            '#!/bin/sh\nshift 2\nexec git -C "$HOME/.local/share/chezmoi" "$@"\n',
+        )
+        result = self.run_fish("exact_darwin/brew.fish", "brew-backup")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(git("diff", "--name-only", "HEAD^", "HEAD"), "Brewfile")
+        self.assertEqual(git("diff", "--cached", "--name-only"), "notes")
+
     def test_brew_backup_stops_at_each_failed_step(self):
         self.executable(
             "brew", '#!/bin/sh\necho export >> "$HOME/calls"\nexit "$brew_status"\n'

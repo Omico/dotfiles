@@ -6,7 +6,7 @@ Manage the chezmoi-tracked `Brewfile` and keep installed packages up to date.
 
 ## `brew-backup`
 
-Dump taps, formulae, casks, and Mac App Store apps to the repo `Brewfile`, then commit when the file changes.
+Dump taps, formulae, casks, and Mac App Store apps to the repo `Brewfile`, then commit only that file when it changes. Other staged files stay staged.
 
 Stop if export, diff inspection, staging, or commit fails, and return the failed step's status. An unchanged export succeeds without creating a commit.
 
