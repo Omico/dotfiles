@@ -68,8 +68,8 @@ def parse_help(text: str) -> Command:
         if section == "positionals":
             result["positionals"].append(entry)
         else:
-            for flag in re.findall(r"(?<!\w)--?[A-Za-z][A-Za-z0-9_-]*", label):
-                result["options"][flag] = entry
+            for match in re.finditer(r"(?<!\w)--?[A-Za-z][A-Za-z0-9_-]*", label):
+                result["options"][match.group()] = entry
 
     for line in text.splitlines():
         heading = line.strip()
@@ -115,17 +115,16 @@ def invoke(binary: str, args: list[str]) -> str:
 
 
 def generate(binary: str) -> dict[str, Command]:
+    def read_help(path: list[str]) -> Command:
+        return parse_help(invoke(binary, [*path, "--help"]))
+
     commands: dict[str, Command] = {}
     pending: list[list[str]] = [[]]
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         while pending:
             if len(commands) + len(pending) > 256 or any(len(p) > 12 for p in pending):
                 raise ValueError("Unexpected Android command tree")
-            records = list(
-                pool.map(
-                    lambda path: parse_help(invoke(binary, [*path, "--help"])), pending
-                )
-            )
+            records = list(pool.map(read_help, pending))
             next_pending: list[list[str]] = []
             for path, record in zip(pending, records, strict=True):
                 commands[" ".join(path)] = record
@@ -297,15 +296,15 @@ def write_completion(binary: str, output: Path) -> None:
             mode="w", encoding="utf-8", dir=output.parent, delete=False
         ) as stream:
             temporary = stream.name
-            stream.write(text)
-        subprocess.run(
+            _ = stream.write(text)
+        _ = subprocess.run(
             ["fish", "--no-execute", temporary],
             check=True,
             capture_output=True,
             timeout=15,
         )
         if formatter := shutil.which("fish_indent"):
-            subprocess.run(
+            _ = subprocess.run(
                 [formatter, "-w", temporary],
                 check=True,
                 capture_output=True,
@@ -318,14 +317,21 @@ def write_completion(binary: str, output: Path) -> None:
             Path(temporary).unlink(missing_ok=True)
 
 
+class Arguments(argparse.Namespace):
+    def __init__(self) -> None:
+        super().__init__()
+        self.android: str | None
+        self.output: Path
+
+
 def main() -> int:
     config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--android", default=shutil.which("android"))
-    parser.add_argument(
+    _ = parser.add_argument("--android", default=shutil.which("android"))
+    _ = parser.add_argument(
         "--output", type=Path, default=config / "fish/completions/android.fish"
     )
-    args = parser.parse_args()
+    args = parser.parse_args(namespace=Arguments())
     if not args.android:
         parser.error("android is not on PATH")
     try:

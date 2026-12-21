@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 CHEZMOI = shutil.which("chezmoi")
 FISH = shutil.which("fish")
@@ -17,10 +19,21 @@ SCRIPT = "run_onchange_after_95-android-completions.fish.tmpl"
 
 @unittest.skipUnless(CHEZMOI and FISH, "chezmoi and fish are required")
 class OnchangeTests(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="android-onchange-tests-")
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.root: Path
+        self.source: Path
+        self.destination: Path
+        self.binaries: Path
+        self.helper: Path
+        self.config: Path
+        self.target: Path
+
+    @override
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory(prefix="android-onchange-tests-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
         self.source = self.root / "source"
         self.destination = self.root / "destination"
         self.source.mkdir()
@@ -28,42 +41,42 @@ class OnchangeTests(unittest.TestCase):
         self.binaries = self.root / "bin"
         self.binaries.mkdir()
         (self.binaries / "fish").symlink_to(str(FISH))
-        (self.binaries / "python3").write_text("#!/bin/sh\nexit 9\n")
+        _ = (self.binaries / "python3").write_text("#!/bin/sh\nexit 9\n")
         (self.binaries / "python3").chmod(0o755)
         uv = self.binaries / "uv"
-        uv.write_text(
+        _ = uv.write_text(
             f"#!{sys.executable}\n"
-            "import os, sys\n"
-            "expected = ['run', '--quiet', '--no-project', '--managed-python', '--no-python-downloads', '--python', '3.13', '--script']\n"
-            "if sys.argv[1:1+len(expected)] != expected: sys.exit(9)\n"
-            "os.execv(sys.executable, [sys.executable, *sys.argv[1+len(expected):]])\n"
+            + "import os, sys\n"
+            + "expected = ['run', '--quiet', '--no-project', '--managed-python', '--no-python-downloads', '--python', '3.13', '--script']\n"
+            + "if sys.argv[1:1+len(expected)] != expected: sys.exit(9)\n"
+            + "os.execv(sys.executable, [sys.executable, *sys.argv[1+len(expected):]])\n"
         )
         uv.chmod(0o755)
         android = self.binaries / "android"
-        android.write_text(
+        _ = android.write_text(
             '#!/bin/sh\n[ "$1" = --version ] || exit 9\nprintf "%s\\n" "$ANDROID_TEST_VERSION"\n'
         )
         android.chmod(0o755)
-        shutil.copy(ROOT / "home" / SCRIPT, self.source / SCRIPT)
-        shutil.copy(
+        _ = shutil.copy(ROOT / "home" / SCRIPT, self.source / SCRIPT)
+        _ = shutil.copy(
             ROOT / "home/.chezmoiignore.tmpl", self.source / ".chezmoiignore.tmpl"
         )
         self.helper = self.root / "scripts/android-fish-completions.py"
         self.helper.parent.mkdir(parents=True)
-        self.helper.write_text(
+        _ = self.helper.write_text(
             "import os, pathlib, sys\n"
-            'root = pathlib.Path(os.environ["HOME"])\n'
-            'with (root / "generation-calls").open("a") as f: f.write("generate\\n")\n'
-            'if os.environ.get("ANDROID_TEST_FAIL"): sys.exit(4)\n'
-            'target = pathlib.Path(sys.argv[sys.argv.index("--output") + 1])\n'
-            "target.parent.mkdir(parents=True, exist_ok=True)\n"
-            'target.write_text("# Generated " + os.environ["ANDROID_TEST_VERSION"] + "\\n")\n'
+            + 'root = pathlib.Path(os.environ["HOME"])\n'
+            + 'with (root / "generation-calls").open("a") as f: f.write("generate\\n")\n'
+            + 'if os.environ.get("ANDROID_TEST_FAIL"): sys.exit(4)\n'
+            + 'target = pathlib.Path(sys.argv[sys.argv.index("--output") + 1])\n'
+            + "target.parent.mkdir(parents=True, exist_ok=True)\n"
+            + 'target.write_text("# Generated " + os.environ["ANDROID_TEST_VERSION"] + "\\n")\n'
         )
         self.config = self.root / "config.toml"
-        self.config.write_text("")
+        _ = self.config.write_text("")
         self.target = self.destination / ".config/fish/completions/android.fish"
 
-    def apply(self, platform="linux", version="1", fail=False):
+    def apply(self, platform: str = "linux", version: str = "1", fail: bool = False):
         return subprocess.run(
             [
                 str(CHEZMOI),
@@ -96,13 +109,13 @@ class OnchangeTests(unittest.TestCase):
         log = self.destination / "generation-calls"
         return len(log.read_text().splitlines()) if log.exists() else 0
 
-    def check_changes(self, platform):
+    def check_changes(self, platform: str):
         for version, expected in [("1", 1), ("1", 1), ("2", 2)]:
             result = self.apply(platform=platform, version=version)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(self.call_count(), expected)
             self.assertEqual(self.target.read_text(), f"# Generated {version}\n")
-        self.helper.write_text(self.helper.read_text() + "# Generator changed\n")
+        _ = self.helper.write_text(self.helper.read_text() + "# Generator changed\n")
         result = self.apply(platform=platform, version="2")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.call_count(), 3)
@@ -116,9 +129,9 @@ class OnchangeTests(unittest.TestCase):
     def test_repository_source_root_with_special_characters(self):
         repository = self.root / "repository 'with \\ spaces"
         repository.mkdir()
-        (repository / ".chezmoiroot").write_text("home\n")
-        self.source.rename(repository / "home")
-        self.helper.parent.rename(repository / "scripts")
+        _ = (repository / ".chezmoiroot").write_text("home\n")
+        _ = self.source.rename(repository / "home")
+        _ = self.helper.parent.rename(repository / "scripts")
         self.source = repository
         self.helper = repository / "scripts/android-fish-completions.py"
         self.check_changes("linux")
@@ -126,11 +139,13 @@ class OnchangeTests(unittest.TestCase):
     def test_cli_found_only_after_fish_startup_is_refreshed(self):
         local_bin = self.destination / ".local/bin"
         local_bin.mkdir(parents=True)
-        shutil.move(self.binaries / "android", local_bin / "android")
+        _ = shutil.move(self.binaries / "android", local_bin / "android")
         conf = self.source / "dot_config/fish/conf.d"
         conf.mkdir(parents=True)
         for name in ("00-core-functions.fish", "10-common.fish"):
-            shutil.copy(ROOT / "home/dot_config/fish/exact_conf.d" / name, conf / name)
+            _ = shutil.copy(
+                ROOT / "home/dot_config/fish/exact_conf.d" / name, conf / name
+            )
         self.check_changes("linux")
 
     def test_failure_is_retried_and_existing_file_is_preserved(self):

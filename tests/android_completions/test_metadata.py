@@ -7,8 +7,30 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol, TypedDict, cast
 from unittest.mock import patch
+
+from typing_extensions import override
+
+
+class Help(TypedDict):
+    commands: dict[str, str]
+    options: dict[str, dict[str, str | bool]]
+
+
+class Writer(Protocol):
+    __globals__: dict[str, object]
+
+    def __call__(self, binary: str, output: Path) -> None: ...
+
+
+class Api(TypedDict):
+    write_completion: Writer
+    parse_help: Callable[[str], Help]
+    path_kind: Callable[[str, str], str]
+
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPER = ROOT / "scripts/android-fish-completions.py"
@@ -57,11 +79,21 @@ FISH = shutil.which("fish")
 
 @unittest.skipUnless(FISH, "fish is required")
 class GenerationTests(unittest.TestCase):
-    def setUp(self):
-        self.api = runpy.run_path(str(HELPER))
-        self.temp = tempfile.TemporaryDirectory(prefix="android-completion-tests-")
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.api: Api
+        self.root: Path
+        self.output: Path
+        self.broken: bool
+        self.calls: list[list[str]]
+        self.context_help: dict[tuple[str, ...], str]
+
+    @override
+    def setUp(self) -> None:
+        self.api = cast(Api, cast(object, runpy.run_path(str(HELPER))))
+        temp = tempfile.TemporaryDirectory(prefix="android-completion-tests-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
         self.output = self.root / "completions/android.fish"
         self.broken = False
         self.calls = []
@@ -71,13 +103,11 @@ class GenerationTests(unittest.TestCase):
             ("skills", "add"): LEAF_HELP,
             ("describe",): DESCRIBE_HELP,
         }
-        self.patcher = patch.dict(
-            self.api["write_completion"].__globals__, {"invoke": self.invoke}
-        )
-        self.patcher.start()
-        self.addCleanup(self.patcher.stop)
+        namespace = self.api["write_completion"].__globals__
+        self.addCleanup(namespace.__setitem__, "invoke", namespace["invoke"])
+        namespace["invoke"] = self.invoke
 
-    def invoke(self, binary, args):
+    def invoke(self, _binary: str, args: list[str]):
         self.calls.append(args)
         if args[-1] == "--help":
             if self.broken:
@@ -88,7 +118,7 @@ class GenerationTests(unittest.TestCase):
     def generate(self):
         self.api["write_completion"]("/fake/android", self.output)
 
-    def run_fish(self, script, *, env=None):
+    def run_fish(self, script: str, *, env: dict[str, str] | None = None):
         result = subprocess.run(
             [str(FISH), "--no-config", "-c", script],
             capture_output=True,
@@ -181,7 +211,7 @@ class GenerationTests(unittest.TestCase):
         log = self.root / "calls"
         for name in ("android", "python3"):
             executable = binaries / name
-            executable.write_text(
+            _ = executable.write_text(
                 f"#!/bin/sh\nprintf '%s\\n' {name} >> {shlex.quote(str(log))}\nexit 9\n"
             )
             executable.chmod(0o755)
@@ -207,7 +237,7 @@ class GenerationTests(unittest.TestCase):
     def test_path_parameters_complete_files_and_directories(self):
         self.generate()
         (self.root / "candidate directory").mkdir()
-        (self.root / "candidate-file.txt").write_text("")
+        _ = (self.root / "candidate-file.txt").write_text("")
         prefix = f"{self.root}/candidate"
         for arguments, kind in (
             ("--sdk ", "directory"),
