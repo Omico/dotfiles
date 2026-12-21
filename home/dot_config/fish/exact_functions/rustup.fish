@@ -9,5 +9,5 @@ function rustup --description 'Ensure rustup is installed, then run rustup with 
 end
 
 function __rustup_install --description 'internal: install rustup'
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    __run_installer https://sh.rustup.rs sh -s -- -y
 end

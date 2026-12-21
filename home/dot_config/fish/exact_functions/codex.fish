@@ -9,5 +9,5 @@ function codex --description 'Ensure Codex is installed, then run codex with giv
 end
 
 function __codex_install --description 'internal: install Codex'
-    curl -fsSL https://chatgpt.com/codex/install.sh | sh
+    __run_installer https://chatgpt.com/codex/install.sh sh
 end

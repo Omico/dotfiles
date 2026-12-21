@@ -63,7 +63,7 @@ case "$platform" in
       fi
       eval "$(/opt/homebrew/bin/brew shellenv)"
     fi
-    brew install chezmoi fish git
+    brew install chezmoi curl fish git
     ;;
   ubuntu-24.04)
     sudo apt update -o APT::Update::Error-Mode=any

@@ -9,6 +9,6 @@ function apm --description "APM CLI; installs via https://aka.ms/apm-unix if mis
 end
 
 function __apm_install --description 'internal: install APM'
-    curl -sSL https://aka.ms/apm-unix | sh
+    __run_installer https://aka.ms/apm-unix sh; or return $status
     source "$HOME/.apm/shell/fish.fish"
 end

@@ -131,6 +131,26 @@ EOF
             with self.subTest(setup=setup):
                 self.check_pnpm(setup)
 
+    def test_incomplete_installers_never_run(self):
+        self.executable(
+            "curl",
+            """#!/bin/sh
+echo 'echo executed > "$HOME/marker"'
+exit 18
+""",
+        )
+        for shell in ("sh", "bash"):
+            (self.binaries / shell).symlink_to("/bin/" + shell)
+        core = FUNCTIONS.parent / "exact_conf.d/00-core-functions.fish"
+        for tool in ("apm", "bun", "codex", "elan", "mise", "rustup", "uv"):
+            with self.subTest(tool=tool):
+                result = self.run_fish(
+                    f"{tool}.fish",
+                    f"source {shlex.quote(str(core))}\n__{tool}_install /bin/true",
+                )
+                self.assertEqual(result.returncode, 18, result.stderr)
+                self.assertFalse((self.root / "marker").exists())
+
     def test_brew_backup_only_commits_brewfile(self):
         repo = self.root / ".local/share/chezmoi"
         repo.mkdir(parents=True)

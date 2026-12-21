@@ -9,5 +9,5 @@ function uv --description 'Ensure uv is installed, then run uv with given argume
 end
 
 function __uv_install --description 'internal: install uv'
-    curl -LsSf https://astral.sh/uv/install.sh | sh
+    __run_installer https://astral.sh/uv/install.sh sh
 end

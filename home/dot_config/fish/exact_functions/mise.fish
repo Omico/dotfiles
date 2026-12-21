@@ -9,6 +9,6 @@ function mise --description 'Ensure mise is installed, then run mise with given 
 end
 
 function __mise_install --description 'internal: install mise and activate the current shell'
-    curl -fsSL https://mise.run | sh; or return $status
+    __run_installer https://mise.run sh; or return $status
     $argv[1] activate fish | source
 end

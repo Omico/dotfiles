@@ -9,5 +9,5 @@ function bun --description 'Ensure bun is installed, then run bun with given arg
 end
 
 function __bun_install --description 'internal: install bun'
-    curl -fsSL https://bun.sh/install | bash
+    __run_installer https://bun.sh/install bash
 end

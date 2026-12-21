@@ -18,6 +18,11 @@ function __fish_load_config_dir
     end
 end
 
+function __run_installer -a url
+    set -l installer "$(curl --proto '=https' --tlsv1.3 -fsSL "$url")"; or return $status
+    printf '%s\n' "$installer" | $argv[2..]
+end
+
 function __ensure_binary_and_forward --description 'internal: run installer if binary missing, then forward argv'
     argparse bin= name= install= -- $argv
     or return
