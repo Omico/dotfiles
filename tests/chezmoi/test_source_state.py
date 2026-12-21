@@ -225,6 +225,9 @@ class SourceStateTests(unittest.TestCase):
         for source in pending_sources:
             _ = source.write_text("# Source file not yet applied\n")
         _ = self.write_target(".config/fish/conf.d/apm.fish", "# Installer-owned\n")
+        private = self.write_target(".config/fish/custom/local.txt")
+        private.chmod(0o600)
+        private.parent.chmod(0o700)
         before = sorted(
             str(path.relative_to(self.source))
             for path in self.source.rglob("exact_*")
@@ -262,6 +265,8 @@ chezmoi_add_configs
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(private.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(private.parent.stat().st_mode & 0o777, 0o700)
         self.assertIn("Keeping source file not yet applied:", result.stdout)
         self.assertIn("Keeping source changes not yet applied:", result.stdout)
         for source in pending_sources:

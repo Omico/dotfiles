@@ -7,9 +7,6 @@ function chezmoi_add_configs --description 'Add local configuration files to che
             fish_indent -w $fish_files; or return 1
         end
 
-        find "$__fish_config_dir" -type d -exec chmod 755 {} +; or return 1
-        find "$__fish_config_dir" -type f -exec chmod 644 {} +; or return 1
-
         for dir in "$__fish_config_dir/conf.d" "$__fish_config_dir/functions" \
             "$__fish_config_dir/conf.d/$fish_platform" "$__fish_config_dir/functions/$fish_platform"
             __chezmoi_add_files_by_extension "$dir" fish; or return 1
