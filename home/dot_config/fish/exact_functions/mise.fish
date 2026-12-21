@@ -1,6 +1,11 @@
 #!/usr/bin/env fish
 
 function mise --description 'Ensure mise is installed, then run mise with given arguments'
+    if test "$argv[1]" = activate; and command -q mise
+        command mise $argv
+        return $status
+    end
+
     __ensure_binary_and_forward \
         --bin "$HOME/.local/bin/mise" \
         --name mise \

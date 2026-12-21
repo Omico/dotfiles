@@ -14,7 +14,7 @@ For Fish and Ghostty, forget managed non-template files that are missing locally
 
 **Platforms:** Unix (`linux`, `darwin`, `wsl`)
 
-Re-source `config.fish` and every file under `conf.d/*.fish` without starting a new shell.
+Check the syntax of `config.fish` and all `conf.d/*.fish` files before sourcing them in the current shell. Stop on the first load failure. Changes from files already loaded remain in effect.
 
 ```shell
 fish-reload [-v|--verbose]

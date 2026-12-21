@@ -151,6 +151,38 @@ exit 18
                 self.assertEqual(result.returncode, 18, result.stderr)
                 self.assertFalse((self.root / "marker").exists())
 
+    def test_mise_startup_uses_path_without_installing(self):
+        snippets = FUNCTIONS.parent / "exact_conf.d"
+        startup = (
+            f"source {shlex.quote(str(snippets / '00-core-functions.fish'))}\n"
+            f"source {shlex.quote(str(snippets / '20-mise.fish'))}"
+        )
+        missing = self.run_fish("mise.fish", startup)
+        self.assertEqual(missing.returncode, 0, missing.stderr)
+        self.executable("mise", '#!/bin/sh\necho "echo mise $*"\n')
+        found = self.run_fish("mise.fish", startup)
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertEqual(found.stdout.strip(), "mise activate fish")
+
+    def test_reload_checks_syntax_before_sourcing(self):
+        config = self.root / "config/fish"
+        snippets = config / "conf.d"
+        snippets.mkdir(parents=True)
+        _ = (config / "config.fish").write_text("echo loaded\n")
+        broken = snippets / "broken.fish"
+        _ = broken.write_text("if true\n")
+        result = self.run_fish("fish-reload.fish", "fish-reload")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        _ = broken.write_text("return 7\n")
+        result = self.run_fish("fish-reload.fish", "fish-reload")
+        self.assertEqual(result.returncode, 7)
+        self.assertNotIn("Configuration reloaded", result.stdout)
+        _ = broken.write_text("echo ready\n")
+        result = self.run_fish("fish-reload.fish", "fish-reload")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("loaded\nready", result.stdout)
+
     def test_brew_backup_only_commits_brewfile(self):
         repo = self.root / ".local/share/chezmoi"
         repo.mkdir(parents=True)

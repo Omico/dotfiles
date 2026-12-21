@@ -1,3 +1,4 @@
 #!/usr/bin/env fish
 
-command -q mise; and command mise activate fish | source
+command -q mise; and mise activate fish | source
+or test $status -eq 127

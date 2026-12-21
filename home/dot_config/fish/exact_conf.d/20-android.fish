@@ -15,6 +15,6 @@ if test -z "$android_sdk"; and command -q android
     end
 end
 
-if test -n "$android_sdk"
+if test -n "$android_sdk"; and not contains -- "$android_sdk/platform-tools" $PATH
     fish_add_path --path "$android_sdk/platform-tools"
 end

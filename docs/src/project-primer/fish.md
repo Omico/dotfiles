@@ -20,6 +20,17 @@ If the change touches Orchard files, read [orchard](orchard.md) for chezmoi sour
 - Keep the shebang in `conf.d` snippets even though Fish sources those files.
 - Follow existing names: `executable_<name>` for local executables and `<command>.fish` for completions.
 
+## Optional tool initialization
+
+In Fish startup snippets, use `command -q` to check for fnm and mise on PATH, then invoke each tool by name on the same line. Avoid `type -q`, a second `command` prefix, and temporary variables for executable paths.
+
+```fish
+command -q fnm; and fnm env --use-on-cd --shell fish | source
+command -q mise; and mise activate fish | source
+```
+
+Keep missing tools optional when `fish-reload` sources these snippets.
+
 ## Layout
 
 - **Startup snippets**: `home/dot_config/fish/exact_conf.d/*.fish`

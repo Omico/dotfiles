@@ -17,19 +17,20 @@ function fish-reload --description "Reload the fish configuration"
         echo "🔄 Reloading fish configuration..."
     end
 
-    # Reload main config file
+    set -l files
+    set -l fish_bin (status fish-path)
     if test -f "$__fish_config_dir/config.fish"
-        source "$__fish_config_dir/config.fish"
-        if test $_verbose -eq 1
-            echo "✅ Reloaded "(string replace "$HOME" "~" "$__fish_config_dir/config.fish")
-        end
+        set -a files "$__fish_config_dir/config.fish"
     end
+    set -a files "$__fish_config_dir"/conf.d/*.fish
 
-    # Reload conf.d directory files (sorted alphabetically)
-    for __config_file in $__fish_config_dir/conf.d/*.fish
-        source "$__config_file"
+    for file in $files
+        $fish_bin --no-config --no-execute "$file"; or return $status
+    end
+    for file in $files
+        source "$file"; or return $status
         if test $_verbose -eq 1
-            echo "✅ Reloaded "(string replace "$HOME" "~" "$__config_file")
+            echo "✅ Reloaded "(string replace "$HOME" "~" "$file")
         end
     end
 

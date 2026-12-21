@@ -6,6 +6,7 @@ function fish_add_path_if_exists
             fish_add_path "$dir"
         end
     end
+    return 0
 end
 
 function __fish_load_config_dir

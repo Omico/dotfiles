@@ -1,3 +1,5 @@
 #!/usr/bin/env fish
 
-set -gx GPG_TTY (tty)
+if isatty stdin
+    set -gx GPG_TTY (tty)
+end
