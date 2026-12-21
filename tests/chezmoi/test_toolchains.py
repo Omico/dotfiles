@@ -72,6 +72,52 @@ class ShellToolchainTests(unittest.TestCase):
             check=False,
         )
 
+    @unittest.skipUnless(shutil.which("jq"), "jq is required")
+    def test_warp_stops_at_the_first_failed_step(self):
+        (self.binaries / "jq").symlink_to(str(shutil.which("jq")))
+        commands = [
+            "brew install --cask cloudflare-warp",
+            "warp-cli registration new",
+            "warp-cli connect",
+            "warp-cli mode warp+doh",
+            "warp-cli tunnel host add *.tailscale.com",
+            "curl",
+            "warp-cli tunnel ip add 192.0.2.1",
+            "warp-cli tunnel ip add 2001:db8::1",
+        ]
+        script = """function step
+    echo "$argv" >> "$HOME/log"
+    test "$argv" != "$FAIL"; or return 7
+end
+function brew; step brew $argv; end
+function warp-cli; step warp-cli $argv; end
+function curl; step curl; and echo "$MAP"; end
+setup-cloudflare-warp
+"""
+        log = self.root / "log"
+        valid = (
+            '{"Regions":{"1":{"Nodes":[{"IPv4":"192.0.2.1"},{"IPv6":"2001:db8::1"}]}}}'
+        )
+        for index, failure in enumerate([*commands, ""]):
+            with self.subTest(failure=failure):
+                log.unlink(missing_ok=True)
+                self.env.update(FAIL=failure, MAP=valid)
+                result = self.run_fish(
+                    "exact_darwin/setup-cloudflare-warp.fish", script
+                )
+                self.assertEqual(result.returncode, 7 if failure else 0, result.stderr)
+                self.assertEqual(log.read_text().splitlines(), commands[: index + 1])
+
+        for invalid in ("{", '{"Regions":{}}', ""):
+            with self.subTest(invalid=invalid):
+                log.unlink(missing_ok=True)
+                self.env.update(FAIL="", MAP=invalid)
+                result = self.run_fish(
+                    "exact_darwin/setup-cloudflare-warp.fish", script
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(log.read_text().splitlines(), commands[:6])
+
     def test_pnpm_home_matches_installer_precedence(self):
         for platform, home, data, expected in (
             ("darwin", "/custom", "/data", "/custom"),
