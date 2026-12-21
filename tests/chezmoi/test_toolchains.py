@@ -629,6 +629,7 @@ exit 18
             with self.subTest(platform=platform):
                 result = self.run_flutter(platform)
                 self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Latest stable Flutter version: 1.2.3 (", result.stdout)
                 self.assertTrue((self.root / "flutter/bin/flutter").exists())
                 self.assertEqual(
                     (self.root / "calls").read_text().splitlines(),

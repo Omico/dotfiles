@@ -104,7 +104,7 @@ function flutter-init -a channel
         return 1
     end
 
-    string split ' ' -- $release_line | read -l archive flutter_version
+    printf '%s\n' "$release_line" | read -l archive flutter_version
 
     set -l url "$base_url/$archive"
 
