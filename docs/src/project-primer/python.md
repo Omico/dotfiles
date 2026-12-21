@@ -9,7 +9,7 @@ After changing Python files, run these commands from the repository root and fix
 ```shell
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-uv run --locked basedpyright
+uv run --locked ty check
 uv run --locked pytest
 ```
 

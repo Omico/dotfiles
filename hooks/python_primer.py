@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKS = (
     "uv run --locked ruff format --check .",
     "uv run --locked ruff check .",
-    "uv run --locked basedpyright",
+    "uv run --locked ty check",
     "uv run --locked pytest",
 )
 EDIT_EVENTS = {"afterfileedit", "aftertabfileedit"}

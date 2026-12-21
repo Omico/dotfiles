@@ -46,7 +46,7 @@ def test_cursor_stop_reminds_until_the_primer_checks_succeed(tmp_path: Path) -> 
             "command": (
                 "uv run --locked ruff check . && "
                 "uv run --locked ruff format --check . && "
-                "uv run --locked basedpyright && "
+                "uv run --locked ty check && "
                 "uv run --locked pytest"
             ),
             "exit_code": 0,
@@ -61,7 +61,7 @@ def test_cursor_stop_reminds_until_the_primer_checks_succeed(tmp_path: Path) -> 
     [
         ("ruff check .", "ruff check hooks"),
         ("ruff format --check .", "ruff format --check hooks"),
-        ("basedpyright", "basedpyright scripts"),
+        ("ty check", "ty check scripts"),
         ("pytest", "pytest tests/hooks"),
         ("pytest", "pytest -k primer"),
     ],
@@ -70,7 +70,7 @@ def test_partial_check_cannot_complete_verification(
     tmp_path: Path, full: str, partial: str
 ) -> None:
     _ = run_hook(tmp_path, "record", {"file_path": "hooks/python_primer.py"})
-    for check in ("ruff check .", "ruff format --check .", "basedpyright", "pytest"):
+    for check in ("ruff check .", "ruff format --check .", "ty check", "pytest"):
         command = partial if check == full else check
         _ = run_hook(
             tmp_path,
@@ -88,7 +88,7 @@ def test_codex_counts_only_executed_checks_in_the_project_root(tmp_path: Path) -
     _ = run_hook(tmp_path, "record", {"file_path": "hooks/python_primer.py"})
     checks = (
         "uv run --locked ruff check . && uv run --locked ruff format --check . && "
-        "uv run --locked basedpyright && uv run --locked pytest"
+        "uv run --locked ty check && uv run --locked pytest"
     )
 
     def record(cmd: str | list[str], workdir: Path, cwd: Path = ROOT) -> None:
@@ -150,7 +150,7 @@ def test_failed_check_does_not_clear_the_reminder(tmp_path: Path) -> None:
         {
             "command": (
                 "uv run --locked ruff check . && uv run --locked ruff format --check . && "
-                "uv run --locked basedpyright"
+                "uv run --locked ty check"
             ),
             "exit_code": 0,
         },
@@ -224,7 +224,7 @@ def test_records_edits_and_checks_without_an_event_name(tmp_path: Path) -> None:
             "command": (
                 "uv run --locked ruff check . && "
                 "uv run --locked ruff format --check . && "
-                "uv run --locked basedpyright && "
+                "uv run --locked ty check && "
                 "uv run --locked pytest"
             ),
             "exit_code": 0,
@@ -264,7 +264,7 @@ def test_sessions_do_not_share_checks_or_reminders(tmp_path: Path, key: str) -> 
         "record",
         {
             **b,
-            "command": "uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked basedpyright && uv run --locked pytest",
+            "command": "uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked ty check && uv run --locked pytest",
             "exit_code": 0,
         },
     )

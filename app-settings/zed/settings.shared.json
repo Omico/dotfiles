@@ -95,6 +95,9 @@
       "remove_trailing_whitespace_on_save": true,
       "soft_wrap": "editor_width"
     },
+    "Python": {
+      "language_servers": ["ty", "ruff"]
+    },
     "Shell Script": {
       "tab_size": 2,
       "hard_tabs": false
