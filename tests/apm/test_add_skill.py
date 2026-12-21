@@ -26,8 +26,11 @@ class AddSkillTests(unittest.TestCase):
                     "https://github.com/example/root-skill/blob/main/SKILL.md",
                     "https://github.com/example/repo/blob/main/skills/demo/SKILL.md",
                     "https://github.com/example/repo/blob/main/skills/demo/",
+                    "https://github.com/example/root-skill/blob/main/SKILL.md#usage",
+                    "https://github.com/example/repo/blob/main/skills/demo/SKILL.md?plain=1#L5",
                     "github.com/example/repo/skills/demo",
                     "example/root-skill",
+                    "example/repo#v1",
                 ],
                 env={**os.environ, "HOME": directory},
                 capture_output=True,
@@ -41,8 +44,11 @@ class AddSkillTests(unittest.TestCase):
                     "example/root-skill",
                     "example/repo/skills/demo",
                     "example/repo/skills/demo",
+                    "example/root-skill",
+                    "example/repo/skills/demo",
                     "example/repo/skills/demo",
                     "example/root-skill",
+                    "example/repo#v1",
                 ],
             )
 

@@ -229,7 +229,7 @@ function __apm-normalize-skill-refs
         if test (count $m) -ge 5
             set -l owner $m[2]
             set -l repo $m[3]
-            set -l relpath $m[5]
+            set -l relpath (string replace -r '[?#].*$' '' -- "$m[5]")
             set -l relpath (string replace -r '(^|/)SKILL\.md$' '' "$relpath")
             set -l relpath (string replace -r '/$' '' "$relpath")
             set ref "$owner/$repo"
