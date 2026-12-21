@@ -272,3 +272,47 @@ def test_sessions_do_not_share_checks_or_reminders(tmp_path: Path, key: str) -> 
     for _attempt in range(2):
         assert "followup_message" in run_hook(tmp_path, "finish", a)
     assert run_hook(tmp_path, "finish", a) == {}
+
+
+@pytest.mark.parametrize(
+    "header", ["Add File", "Update File", "Delete File", "Move to"]
+)
+def test_patch_headers_record_python_changes(tmp_path: Path, header: str) -> None:
+    patch = f"*** Begin Patch\n*** {header}: hooks/example.py\n*** End Patch"
+    _ = run_hook(
+        tmp_path,
+        "record",
+        {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "apply_patch",
+            "tool_input": {"command": patch},
+        },
+    )
+    assert (
+        run_hook(tmp_path, "finish", {"hook_event_name": "Stop"})["decision"] == "block"
+    )
+
+
+def test_reading_or_mentioning_python_paths_does_not_record_edits(
+    tmp_path: Path,
+) -> None:
+    for tool, fields in (
+        ("Read", {"file_path": "hooks/example.py"}),
+        ("Write", {"path": "docs.md", "content": "hooks/example.py"}),
+        (
+            "apply_patch",
+            {
+                "command": "*** Begin Patch\n*** Add File: docs.md\n+hooks/example.py\n*** End Patch"
+            },
+        ),
+    ):
+        _ = run_hook(
+            tmp_path,
+            "record",
+            {
+                "hook_event_name": "PostToolUse",
+                "tool_name": tool,
+                "tool_input": fields,
+            },
+        )
+        assert run_hook(tmp_path, "finish", {"hook_event_name": "Stop"}) == {}

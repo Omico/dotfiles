@@ -68,9 +68,9 @@ def read_payload() -> Payload:
 def record(payload: Payload) -> None:
     path = state_path(payload)
     if edit_event(payload) or (
-        not shell_event(payload)
+        not tool_name(payload)
+        and not event_name(payload)
         and exit_code(payload) is None
-        and python_paths(payload)
     ):
         paths = python_paths(payload)
         if not paths:
@@ -80,6 +80,8 @@ def record(payload: Payload) -> None:
         state["verified"] = []
         state["reminders"] = 0
         save_state(path, state)
+        return
+    if tool_name(payload) and not shell_event(payload):
         return
     if exit_code(payload) != 0:
         return
@@ -209,24 +211,26 @@ def walk_exit_codes(value: Json, key: str | None, found: list[int]) -> None:
 
 
 def python_paths(payload: Payload) -> list[str]:
-    found: list[str] = []
-    walk_paths(payload, found)
-    return sorted(set(found))
-
-
-def walk_paths(value: Json, found: list[str]) -> None:
-    if isinstance(value, str):
-        relative = python_path(value)
-        if relative is not None:
-            found.append(relative)
-        return
-    if isinstance(value, dict):
-        for item in value.values():
-            walk_paths(item, found)
-        return
-    if isinstance(value, list):
-        for item in value:
-            walk_paths(item, found)
+    inputs = payload.get("tool_input")
+    fields = inputs if isinstance(inputs, dict) else payload
+    paths: set[str] = set()
+    for key in ("file_path", "path", "filePath", "notebook_path"):
+        value = fields.get(key)
+        if isinstance(value, str) and (path := python_path(value)):
+            paths.add(path)
+    if tool_name(payload) in {"apply_patch", "applypatch"}:
+        patch = fields.get("command") or fields.get("input")
+        if isinstance(patch, str):
+            for line in patch.splitlines():
+                header, _, name = line.partition(": ")
+                if header in {
+                    "*** Add File",
+                    "*** Update File",
+                    "*** Delete File",
+                    "*** Move to",
+                } and (path := python_path(name)):
+                    paths.add(path)
+    return sorted(paths)
 
 
 def python_path(value: str) -> str | None:
