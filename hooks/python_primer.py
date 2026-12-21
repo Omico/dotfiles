@@ -5,11 +5,15 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import TypeAlias, TypedDict, cast
+
+Json: TypeAlias = str | int | float | bool | None | list["Json"] | dict[str, "Json"]
+Payload: TypeAlias = dict[str, Json]
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = (
-    "uv run --locked ruff format --check",
-    "uv run --locked ruff check",
+    "uv run --locked ruff format --check .",
+    "uv run --locked ruff check .",
     "uv run --locked basedpyright",
     "uv run --locked pytest",
 )
@@ -28,6 +32,12 @@ SHELL_TOOLS = {"bash", "exec", "local_shell", "shell", "shell_command"}
 SKIP_PARTS = {".venv", "__pycache__", "node_modules"}
 
 
+class PrimerState(TypedDict):
+    pending: list[str]
+    verified: list[str]
+    reminders: int
+
+
 def main() -> None:
     try:
         mode = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -43,17 +53,17 @@ def main() -> None:
         emit({})
 
 
-def read_payload() -> dict[str, object]:
+def read_payload() -> Payload:
     raw = sys.stdin.read()
     if not raw.strip():
         return {}
-    payload = json.loads(raw)
+    payload = cast(Json, json.loads(raw))
     if not isinstance(payload, dict):
         return {}
     return payload
 
 
-def record(payload: dict[str, object]) -> None:
+def record(payload: Payload) -> None:
     if edit_event(payload) or (
         not shell_event(payload)
         and exit_code(payload) is None
@@ -63,29 +73,25 @@ def record(payload: dict[str, object]) -> None:
         if not paths:
             return
         state = load_state()
-        pending = state["pending"]
-        if not isinstance(pending, list):
-            pending = []
-        state["pending"] = sorted(set(pending) | set(paths))
+        state["pending"] = sorted(set(state["pending"]) | set(paths))
         state["verified"] = []
         state["reminders"] = 0
         save_state(state)
         return
-    if (shell_event(payload) or exit_code(payload) is not None) and exit_code(
-        payload
-    ) == 0:
-        matched = [check for check in CHECKS if check in command_text(payload)]
-        if not matched:
-            return
-        state = load_state()
-        verified = set(state["verified"])
-        if set(matched) <= verified:
-            return
-        state["verified"] = sorted(verified | set(matched))
-        save_state(state)
+    if exit_code(payload) != 0:
+        return
+    matched = completed_checks(payload)
+    if not matched:
+        return
+    state = load_state()
+    verified = set(state["verified"])
+    if matched <= verified:
+        return
+    state["verified"] = sorted(verified | matched)
+    save_state(state)
 
 
-def finish(payload: dict[str, object]) -> dict[str, str]:
+def finish(payload: Payload) -> dict[str, str]:
     status = payload.get("status")
     if status in {"aborted", "error"}:
         return {}
@@ -113,25 +119,25 @@ def finish(payload: dict[str, object]) -> dict[str, str]:
     return {"followup_message": message}
 
 
-def edit_event(payload: dict[str, object]) -> bool:
+def edit_event(payload: Payload) -> bool:
     return event_name(payload) in EDIT_EVENTS or tool_name(payload) in EDIT_TOOLS
 
 
-def shell_event(payload: dict[str, object]) -> bool:
+def shell_event(payload: Payload) -> bool:
     return event_name(payload) in SHELL_EVENTS or tool_name(payload) in SHELL_TOOLS
 
 
-def codex_event(payload: dict[str, object]) -> bool:
+def codex_event(payload: Payload) -> bool:
     event = str(payload.get("hook_event_name") or payload.get("event") or "")
     return bool(event) and event[0].isupper()
 
 
-def event_name(payload: dict[str, object]) -> str:
+def event_name(payload: Payload) -> str:
     event = payload.get("hook_event_name") or payload.get("event") or ""
     return str(event).lower()
 
 
-def tool_name(payload: dict[str, object]) -> str:
+def tool_name(payload: Payload) -> str:
     for key in ("tool_name", "toolName"):
         value = payload.get(key)
         if isinstance(value, str) and value:
@@ -144,27 +150,38 @@ def tool_name(payload: dict[str, object]) -> str:
     return ""
 
 
-def command_text(payload: dict[str, object]) -> str:
-    chunks: list[str] = []
-    walk_commands(payload, chunks)
-    return "\n".join(chunks)
+def completed_checks(payload: Payload) -> set[str]:
+    inputs = payload.get("tool_input", payload)
+    if not isinstance(inputs, dict):
+        return set()
+    cwd = payload.get("cwd")
+    base = ROOT / cwd if isinstance(cwd, str) else ROOT
+    workdir = inputs.get("workdir")
+    if not workdir and inputs is not payload:
+        workdir = inputs.get("cwd")
+    if isinstance(workdir, str):
+        base = base / workdir
+    if base.resolve() != ROOT:
+        return set()
+    command = inputs.get("command") or inputs.get("cmd")
+    if isinstance(command, list):
+        if (
+            len(command) == 3
+            and isinstance(command[0], str)
+            and Path(command[0]).name in {"bash", "sh", "zsh", "fish"}
+            and command[1] in ("-c", "-lc")
+        ):
+            command = command[2]
+        else:
+            return {check for check in CHECKS if check.split() == command}
+    if not isinstance(command, str):
+        return set()
+    # A successful && chain confirms every step. Other shell constructs may mask failures.
+    checks = {step.strip() for step in command.split("&&")}
+    return checks if checks.issubset(CHECKS) else set()
 
 
-def walk_commands(value: object, chunks: list[str]) -> None:
-    if isinstance(value, str):
-        if "uv run --locked" in value:
-            chunks.append(value)
-        return
-    if isinstance(value, dict):
-        for item in value.values():
-            walk_commands(item, chunks)
-        return
-    if isinstance(value, list):
-        for item in value:
-            walk_commands(item, chunks)
-
-
-def exit_code(payload: dict[str, object]) -> int | None:
+def exit_code(payload: Payload) -> int | None:
     found: list[int] = []
     walk_exit_codes(payload, None, found)
     if not found:
@@ -172,7 +189,7 @@ def exit_code(payload: dict[str, object]) -> int | None:
     return found[0]
 
 
-def walk_exit_codes(value: object, key: str | None, found: list[int]) -> None:
+def walk_exit_codes(value: Json, key: str | None, found: list[int]) -> None:
     if key in {"exit_code", "exitCode", "exit_status"} and isinstance(value, int):
         found.append(value)
         return
@@ -185,13 +202,13 @@ def walk_exit_codes(value: object, key: str | None, found: list[int]) -> None:
             walk_exit_codes(item, key, found)
 
 
-def python_paths(payload: dict[str, object]) -> list[str]:
+def python_paths(payload: Payload) -> list[str]:
     found: list[str] = []
     walk_paths(payload, found)
     return sorted(set(found))
 
 
-def walk_paths(value: object, found: list[str]) -> None:
+def walk_paths(value: Json, found: list[str]) -> None:
     if isinstance(value, str):
         relative = python_path(value)
         if relative is not None:
@@ -223,27 +240,32 @@ def python_path(value: str) -> str | None:
     return relative.as_posix()
 
 
-def load_state() -> dict[str, list[str] | int]:
+def load_state() -> PrimerState:
     path = state_path()
-    if not path.is_file():
+    try:
+        loaded = cast(Json, json.loads(path.read_text()))
+    except (FileNotFoundError, json.JSONDecodeError):
         return {"pending": [], "verified": [], "reminders": 0}
-    loaded = json.loads(path.read_text())
     if not isinstance(loaded, dict):
         return {"pending": [], "verified": [], "reminders": 0}
     pending = loaded.get("pending")
     verified = loaded.get("verified")
     reminders = loaded.get("reminders")
     return {
-        "pending": pending if isinstance(pending, list) else [],
-        "verified": verified if isinstance(verified, list) else [],
+        "pending": [v for v in pending if isinstance(v, str)]
+        if isinstance(pending, list)
+        else [],
+        "verified": [v for v in verified if isinstance(v, str)]
+        if isinstance(verified, list)
+        else [],
         "reminders": reminders if isinstance(reminders, int) else 0,
     }
 
 
-def save_state(state: dict[str, list[str] | int]) -> None:
+def save_state(state: PrimerState) -> None:
     path = state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=2) + "\n")
+    _ = path.write_text(json.dumps(state, indent=2) + "\n")
 
 
 def state_path() -> Path:
@@ -254,7 +276,7 @@ def state_path() -> Path:
 
 
 def emit(payload: dict[str, str]) -> None:
-    sys.stdout.write(json.dumps(payload) + "\n")
+    _ = sys.stdout.write(json.dumps(payload) + "\n")
 
 
 if __name__ == "__main__":
