@@ -4,14 +4,15 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-if __package__:
-    from .support import render_script
-else:
-    from support import render_script
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from tests.chezmoi.support import render_script
 
 ROOT = Path(__file__).resolve().parents[2]
 FISH = shutil.which("fish")
@@ -22,12 +23,12 @@ CHEZMOI = shutil.which("chezmoi")
 class DefaultShellTests(unittest.TestCase):
     def run_setup(
         self,
-        platform,
+        platform: str,
         *,
-        current=False,
-        registered=False,
-        failure="",
-        account_record=None,
+        current: bool = False,
+        registered: bool = False,
+        failure: str = "",
+        account_record: str | None = None,
     ):
         with tempfile.TemporaryDirectory(prefix="default-shell-") as directory:
             root = Path(directory)
@@ -55,9 +56,9 @@ esac
             }
             for name, body in bodies.items():
                 binary = binaries / name
-                binary.write_text(
+                _ = binary.write_text(
                     f'#!/bin/sh\necho "{name} $*" >> "$HOME/calls"\n'
-                    f'[ "{name}" != "$FAIL_STEP" ] || exit 7\n'
+                    + f'[ "{name}" != "$FAIL_STEP" ] || exit 7\n'
                     + (
                         '[ "sudo:$1" != "$FAIL_STEP" ] || exit 7\n'
                         if name == "sudo"
@@ -67,11 +68,11 @@ esac
                 )
                 binary.chmod(0o755)
             if failure == "empty-account":
-                (binaries / ("dscl" if platform == "darwin" else "getent")).write_text(
-                    "#!/bin/sh\nexit 0\n"
-                )
+                _ = (
+                    binaries / ("dscl" if platform == "darwin" else "getent")
+                ).write_text("#!/bin/sh\nexit 0\n")
             config = root / "chezmoi.toml"
-            config.write_text("")
+            _ = config.write_text("")
             script = render_script(
                 ROOT / "home/run_once_after_30-default-shell.fish.tmpl",
                 config,
@@ -162,7 +163,7 @@ esac
             "testuser:x:1000:1000:Test:/home/testuser:/bin/sh:extra",
             (
                 "testuser:x:1000:1000:Test:/home/testuser:\n"
-                "testuser:x:1000:1000:Test:/home/testuser:/bin/sh"
+                + "testuser:x:1000:1000:Test:/home/testuser:/bin/sh"
             ),
         ):
             with self.subTest(record=record):

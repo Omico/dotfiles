@@ -10,6 +10,9 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from typing import cast
+
+from typing_extensions import override
 
 ROOT = Path(__file__).resolve().parents[2]
 CHEZMOI = shutil.which("chezmoi")
@@ -18,6 +21,15 @@ FISH = shutil.which("fish")
 
 @unittest.skipUnless(CHEZMOI, "chezmoi is required")
 class SourceStateTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.temp: tempfile.TemporaryDirectory[str]
+        self.root: Path
+        self.source: Path
+        self.destination: Path
+        self.config: Path
+
+    @override
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="chezmoi-source-state-")
         self.addCleanup(self.temp.cleanup)
@@ -25,16 +37,18 @@ class SourceStateTests(unittest.TestCase):
         self.source = self.root / "source"
         self.destination = self.root / "destination"
         self.destination.mkdir()
-        shutil.copytree(ROOT / "home", self.source / "home")
-        shutil.copytree(ROOT / "rime", self.source / "rime")
-        shutil.copytree(ROOT / "macos", self.source / "macos")
-        shutil.copytree(ROOT / "scripts", self.source / "scripts")
-        (self.source / ".chezmoiroot").write_text("home\n")
+        _ = shutil.copytree(ROOT / "home", self.source / "home")
+        _ = shutil.copytree(ROOT / "rime", self.source / "rime")
+        _ = shutil.copytree(ROOT / "macos", self.source / "macos")
+        _ = shutil.copytree(ROOT / "scripts", self.source / "scripts")
+        _ = (self.source / ".chezmoiroot").write_text("home\n")
         self.config = self.root / "config/chezmoi.toml"
         self.config.parent.mkdir()
-        self.config.write_text("")
+        _ = self.config.write_text("")
 
-    def run_chezmoi(self, *args, platform="darwin", codename="noble"):
+    def run_chezmoi(
+        self, *args: str, platform: str = "darwin", codename: str = "noble"
+    ):
         result = subprocess.run(
             [
                 str(CHEZMOI),
@@ -67,10 +81,10 @@ class SourceStateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def write_target(self, name, contents="local\n"):
+    def write_target(self, name: str, contents: str = "local\n"):
         target = self.destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(contents)
+        _ = target.write_text(contents)
         return target
 
     def test_exact_cleanup_is_previewed_and_preserves_other_owners(self):
@@ -109,10 +123,10 @@ class SourceStateTests(unittest.TestCase):
         )
         self.assertIn("deleted file", preview)
         self.assertTrue(all(path.exists() for path in stale))
-        self.run_chezmoi("apply", "--exclude=scripts")
+        _ = self.run_chezmoi("apply", "--exclude=scripts")
         self.assertTrue(all(not path.exists() for path in stale))
         self.assertTrue(all(path.read_text() == "local\n" for path in preserved))
-        self.run_chezmoi("verify", "--exclude=scripts")
+        _ = self.run_chezmoi("verify", "--exclude=scripts")
 
     def test_android_generated_completions_stay_local_on_both_platforms(self):
         target = self.write_target(
@@ -120,7 +134,7 @@ class SourceStateTests(unittest.TestCase):
         )
         for platform in ("darwin", "linux"):
             with self.subTest(platform=platform):
-                self.run_chezmoi("apply", "--exclude=scripts", platform=platform)
+                _ = self.run_chezmoi("apply", "--exclude=scripts", platform=platform)
                 self.assertEqual(target.read_text(), "# Locally generated\n")
 
     def test_rime_changes_update_platform_user_directory(self):
@@ -131,13 +145,13 @@ class SourceStateTests(unittest.TestCase):
             ("linux", ".local/share/fcitx5/rime"),
         ):
             with self.subTest(platform=platform):
-                self.run_chezmoi("apply", "--exclude=scripts", platform=platform)
+                _ = self.run_chezmoi("apply", "--exclude=scripts", platform=platform)
                 target = self.destination / directory / name
                 self.assertEqual(target.read_bytes(), source.read_bytes())
-                source.write_text(source.read_text() + "# Changed configuration\n")
-                self.run_chezmoi("apply", "--exclude=scripts", platform=platform)
+                _ = source.write_text(source.read_text() + "# Changed configuration\n")
+                _ = self.run_chezmoi("apply", "--exclude=scripts", platform=platform)
                 self.assertEqual(target.read_bytes(), source.read_bytes())
-                self.run_chezmoi("verify", "--exclude=scripts", platform=platform)
+                _ = self.run_chezmoi("verify", "--exclude=scripts", platform=platform)
         self.assertFalse(
             (self.destination / "Git/Mark24Code/rime-auto-deploy").exists()
         )
@@ -150,7 +164,7 @@ class SourceStateTests(unittest.TestCase):
     def test_platform_filters_leave_unowned_rime_and_orchard_files(self):
         runtime = self.write_target("Library/Rime/default.custom.yaml")
         orchard = self.write_target(".config/orchard/apps/local.fish")
-        self.run_chezmoi("apply", "--exclude=scripts", platform="linux")
+        _ = self.run_chezmoi("apply", "--exclude=scripts", platform="linux")
         self.assertEqual(runtime.read_text(), "local\n")
         self.assertEqual(orchard.read_text(), "local\n")
         self.assertTrue(
@@ -159,7 +173,7 @@ class SourceStateTests(unittest.TestCase):
             ).is_file()
         )
 
-        self.run_chezmoi("apply", "--exclude=scripts", platform="windows")
+        _ = self.run_chezmoi("apply", "--exclude=scripts", platform="windows")
         self.assertEqual(runtime.read_text(), "local\n")
 
     @unittest.skipUnless(FISH, "fish is required")
@@ -171,33 +185,35 @@ class SourceStateTests(unittest.TestCase):
         }
         for source in fixtures:
             path = self.source / "home" / source
-            path.write_text("# Removed local file\n")
+            _ = path.write_text("# Removed local file\n")
         changed_source = (
             self.source
             / "home/dot_config/fish/exact_functions/exact_darwin/changed.fish"
         )
-        changed_source.write_text("# Previously applied\n")
+        _ = changed_source.write_text("# Previously applied\n")
         existing_source = (
             self.source / "home/dot_config/fish/exact_functions/existing.fish"
         )
-        existing_source.write_text("# Original source\n")
+        _ = existing_source.write_text("# Original source\n")
         starship_source = self.source / "home/dot_config/starship.toml"
         starship_template = starship_source.with_suffix(".toml.tmpl")
-        starship_source.rename(starship_template)
-        starship_template.write_text('format = "source"\n')
-        self.run_chezmoi("apply", "--exclude=scripts")
-        self.write_target(
+        _ = starship_source.rename(starship_template)
+        _ = starship_template.write_text('format = "source"\n')
+        _ = self.run_chezmoi("apply", "--exclude=scripts")
+        _ = self.write_target(
             ".config/fish/functions/existing.fish", "# Captured local change\n"
         )
-        self.write_target(".config/fish/functions/new.fish", "# Captured new file\n")
-        self.write_target(".config/starship.toml", 'format = "local"\n')
+        _ = self.write_target(
+            ".config/fish/functions/new.fish", "# Captured new file\n"
+        )
+        _ = self.write_target(".config/starship.toml", 'format = "local"\n')
         for target in fixtures.values():
             (self.destination / target).unlink()
         (self.destination / ".config/ghostty/config.ghostty").unlink()
         (self.destination / ".config/fish/conf.d/00-environment.fish").unlink()
         (self.destination / ".config/fish/functions/linux/grd-rdp.fish").unlink()
         (self.destination / ".config/fish/functions/darwin/changed.fish").unlink()
-        changed_source.write_text("# Source changes not yet applied\n")
+        _ = changed_source.write_text("# Source changes not yet applied\n")
         pending_sources = [
             self.source / "home" / name
             for name in (
@@ -207,8 +223,8 @@ class SourceStateTests(unittest.TestCase):
             )
         ]
         for source in pending_sources:
-            source.write_text("# Source file not yet applied\n")
-        self.write_target(".config/fish/conf.d/apm.fish", "# Installer-owned\n")
+            _ = source.write_text("# Source file not yet applied\n")
+        _ = self.write_target(".config/fish/conf.d/apm.fish", "# Installer-owned\n")
         before = sorted(
             str(path.relative_to(self.source))
             for path in self.source.rglob("exact_*")
@@ -265,7 +281,7 @@ chezmoi_add_configs
             if path.is_dir()
         )
         self.assertEqual(before, after)
-        self.run_chezmoi("apply", "--exclude=scripts", "--force")
+        _ = self.run_chezmoi("apply", "--exclude=scripts", "--force")
         for target in fixtures.values():
             self.assertFalse((self.destination / target).exists())
         self.assertFalse((self.destination / ".config/ghostty/config.ghostty").exists())
@@ -323,7 +339,7 @@ chezmoi_add_configs
                 )
         manifest = self.source / "home/.chezmoidata/darwin.toml"
         original = manifest.read_text()
-        manifest.write_text(original.replace('"aria2"', '"bad;package"'))
+        _ = manifest.write_text(original.replace('"aria2"', '"bad;package"'))
         result = subprocess.run(
             [
                 str(CHEZMOI),
@@ -346,7 +362,7 @@ chezmoi_add_configs
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Invalid package name", result.stderr)
-        manifest.write_text(
+        _ = manifest.write_text(
             re.sub(
                 r"(?m)^bootstrap_formulae = \[.*\]$",
                 "bootstrap_formulae = []",
@@ -389,7 +405,7 @@ esac
         }
         for name, body in bodies.items():
             binary = mock_bin / name
-            binary.write_text("#!/bin/sh\n" + body)
+            _ = binary.write_text("#!/bin/sh\n" + body)
             binary.chmod(0o755)
         script = (
             self.source
@@ -460,7 +476,7 @@ esac
         mock_bin = self.root / "bin"
         mock_bin.mkdir()
         sudo = mock_bin / "sudo"
-        sudo.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$INSTALL_CALLS"\n')
+        _ = sudo.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$INSTALL_CALLS"\n')
         sudo.chmod(0o755)
         script = self.source / "home/run_onchange_before_21-ubuntu-noble-apt.fish.tmpl"
         args = [
@@ -476,7 +492,7 @@ esac
             "--override-data",
             (
                 '{"chezmoi":{"os":"linux","kernel":{"osrelease":"6.8.0"},'
-                '"osRelease":{"id":"ubuntu","ubuntuCodename":"noble"}}}'
+                + '"osRelease":{"id":"ubuntu","ubuntuCodename":"noble"}}}'
             ),
             "apply",
             "--source-path",
@@ -509,21 +525,25 @@ esac
         self.assertEqual(log.read_text(), first_calls)
         manifest = self.source / "home/.chezmoidata/ubuntu.toml"
         original = manifest.read_text()
-        manifest.write_text(original.replace('"zip",', '"zip",\n    "test-package",'))
+        _ = manifest.write_text(
+            original.replace('"zip",', '"zip",\n    "test-package",')
+        )
         apply()
         self.assertIn("test-package", log.read_text())
         changed_calls = log.read_text()
-        manifest.write_text(original)
+        _ = manifest.write_text(original)
         apply()
         self.assertEqual(log.read_text(), changed_calls + first_calls)
         current_calls = log.read_text()
-        packages = tomllib.loads(original)["packages"]["ubuntu"]["noble"]["apt"]
+        packages = cast(
+            list[str], tomllib.loads(original)["packages"]["ubuntu"]["noble"]["apt"]
+        )
         empty = original
         for package in packages:
             empty = empty.replace(f'    "{package}",\n', "")
-        manifest.write_text(empty)
+        _ = manifest.write_text(empty)
         apply()
         self.assertEqual(log.read_text(), current_calls)
-        manifest.write_text(original)
+        _ = manifest.write_text(original)
         apply()
         self.assertEqual(log.read_text(), current_calls + first_calls)

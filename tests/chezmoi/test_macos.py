@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 CHEZMOI = shutil.which("chezmoi")
 FISH = shutil.which("fish")
@@ -42,6 +44,20 @@ PREFERENCES = [
 
 @unittest.skipUnless(CHEZMOI and FISH, "chezmoi and fish are required")
 class MacosTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.temp: tempfile.TemporaryDirectory[str]
+        self.root: Path
+        self.source: Path
+        self.home_source: Path
+        self.destination: Path
+        self.pam: Path
+        self.config: Path
+        self.binaries: Path
+        self.work: Path
+        self.env: dict[str, str]
+
+    @override
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="macos-setup-")
         self.addCleanup(self.temp.cleanup)
@@ -53,21 +69,23 @@ class MacosTests(unittest.TestCase):
         self.destination.mkdir()
         self.pam = self.root / "pam"
         self.pam.mkdir()
-        (self.pam / "sudo_local.template").write_text(
+        _ = (self.pam / "sudo_local.template").write_text(
             "# Local sudo rules\n#auth       sufficient     pam_tid.so\n"
         )
         for name in SCRIPTS.values():
             script = (ROOT / "home" / name).read_text()
-            (self.home_source / name).write_text(
+            _ = (self.home_source / name).write_text(
                 script.replace("/etc/pam.d", str(self.pam))
             )
         templates = self.home_source / ".chezmoitemplates"
         templates.mkdir()
-        shutil.copy(ROOT / "home/.chezmoitemplates/installer-workdir.fish", templates)
-        shutil.copytree(ROOT / "macos", self.source / "macos")
-        (self.source / ".chezmoiroot").write_text("home\n")
+        _ = shutil.copy(
+            ROOT / "home/.chezmoitemplates/installer-workdir.fish", templates
+        )
+        _ = shutil.copytree(ROOT / "macos", self.source / "macos")
+        _ = (self.source / ".chezmoiroot").write_text("home\n")
         self.config = self.root / "config.toml"
-        self.config.write_text("")
+        _ = self.config.write_text("")
         self.binaries = self.root / "bin"
         self.binaries.mkdir()
         (self.binaries / "fish").symlink_to(str(FISH))
@@ -86,31 +104,31 @@ class MacosTests(unittest.TestCase):
             "pkill",
         ):
             binary = self.binaries / name
-            binary.write_text(
+            _ = binary.write_text(
                 f"#!{sys.executable}\n"
-                "import json, os, shutil, sys\nfrom pathlib import Path\n"
-                "name = Path(sys.argv[0]).name\nargs = sys.argv[1:]\n"
-                "with (Path(os.environ['HOME']) / 'calls').open('a') as log:\n"
-                "    log.write(json.dumps([name, *args]) + '\\n')\n"
-                "if os.environ.get('FAIL_STEP') in (name, ' '.join([name, *args])):\n"
-                "    sys.exit(int(os.environ.get('FAIL_CODE', '7')))\n"
-                "if name == 'id': print('501')\n"
-                "elif name in ('pgrep', 'pkill'):\n"
-                "    assert args == ['-u', '501', '-x', 'Dock']\n"
-                "    if name == 'pgrep': sys.exit(0 if os.environ['GUI_ACTIVE'] == '1' else 1)\n"
-                "elif name == 'sysctl':\n"
-                "    assert args == ['-n', 'kern.hv_vmm_present']\n"
-                "    print(os.environ.get('VMM_PRESENT', '0'))\n"
-                "elif name == 'launchctl': sys.exit(0 if os.environ['GUI_ACTIVE'] == '1' else 1)\n"
-                "elif name == 'osascript':\n"
-                "    if not all(Path(arg).is_file() for arg in args): sys.exit(91)\n"
-                "elif name == 'sudo':\n"
-                "    if args[0] == 'systemsetup':\n"
-                "        if args[1] == '-getremotelogin':\n"
-                "            print('Remote Login: ' + os.environ.get('REMOTE_LOGIN', 'On'))\n"
-                "        sys.exit(0)\n"
-                "    assert args[:8] == ['install', '-S', '-o', 'root', '-g', 'wheel', '-m', '0644']\n"
-                "    shutil.copyfile(args[-2], args[-1])\n"
+                + "import json, os, shutil, sys\nfrom pathlib import Path\n"
+                + "name = Path(sys.argv[0]).name\nargs = sys.argv[1:]\n"
+                + "with (Path(os.environ['HOME']) / 'calls').open('a') as log:\n"
+                + "    log.write(json.dumps([name, *args]) + '\\n')\n"
+                + "if os.environ.get('FAIL_STEP') in (name, ' '.join([name, *args])):\n"
+                + "    sys.exit(int(os.environ.get('FAIL_CODE', '7')))\n"
+                + "if name == 'id': print('501')\n"
+                + "elif name in ('pgrep', 'pkill'):\n"
+                + "    assert args == ['-u', '501', '-x', 'Dock']\n"
+                + "    if name == 'pgrep': sys.exit(0 if os.environ['GUI_ACTIVE'] == '1' else 1)\n"
+                + "elif name == 'sysctl':\n"
+                + "    assert args == ['-n', 'kern.hv_vmm_present']\n"
+                + "    print(os.environ.get('VMM_PRESENT', '0'))\n"
+                + "elif name == 'launchctl': sys.exit(0 if os.environ['GUI_ACTIVE'] == '1' else 1)\n"
+                + "elif name == 'osascript':\n"
+                + "    if not all(Path(arg).is_file() for arg in args): sys.exit(91)\n"
+                + "elif name == 'sudo':\n"
+                + "    if args[0] == 'systemsetup':\n"
+                + "        if args[1] == '-getremotelogin':\n"
+                + "            print('Remote Login: ' + os.environ.get('REMOTE_LOGIN', 'On'))\n"
+                + "        sys.exit(0)\n"
+                + "    assert args[:8] == ['install', '-S', '-o', 'root', '-g', 'wheel', '-m', '0644']\n"
+                + "    shutil.copyfile(args[-2], args[-1])\n"
             )
             binary.chmod(0o755)
         self.work = self.root / "temporary files"
@@ -125,7 +143,7 @@ class MacosTests(unittest.TestCase):
             "FAIL_STEP": "",
         }
 
-    def chezmoi(self, *args, platform="darwin"):
+    def chezmoi(self, *args: str, platform: str = "darwin"):
         return subprocess.run(
             [
                 str(CHEZMOI),
@@ -149,7 +167,7 @@ class MacosTests(unittest.TestCase):
             check=False,
         )
 
-    def run_setup(self, name):
+    def run_setup(self, name: str):
         rendered = self.chezmoi(
             "execute-template", "--file", str(self.home_source / SCRIPTS[name])
         )
@@ -163,7 +181,7 @@ class MacosTests(unittest.TestCase):
             check=False,
         )
 
-    def calls(self):
+    def calls(self) -> list[list[str]]:
         log = self.destination / "calls"
         return (
             [json.loads(line) for line in log.read_text().splitlines()]
@@ -324,7 +342,7 @@ class MacosTests(unittest.TestCase):
                 self.clear_calls()
                 target.unlink(missing_ok=True)
                 if existing is not None:
-                    target.write_bytes(existing)
+                    _ = target.write_bytes(existing)
                 original = (
                     existing
                     if existing is not None
@@ -354,7 +372,7 @@ class MacosTests(unittest.TestCase):
         ):
             with self.subTest(rule=rule):
                 self.clear_calls()
-                target.write_bytes(rule)
+                _ = target.write_bytes(rule)
                 result = self.run_setup("touch-id")
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("custom authentication rules", result.stderr)
@@ -365,13 +383,13 @@ class MacosTests(unittest.TestCase):
     def test_custom_authentication_failure_retries_after_manual_configuration(self):
         target = self.pam / "sudo_local"
         rule = b"auth required pam_smartcard.so no_ignore\n"
-        target.write_bytes(rule)
+        _ = target.write_bytes(rule)
         args = ("apply", "--source-path", str(self.home_source / SCRIPTS["touch-id"]))
         result = self.chezmoi(*args)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(target.read_bytes(), rule)
         configured = rule + b"auth sufficient pam_tid.so\n"
-        target.write_bytes(configured)
+        _ = target.write_bytes(configured)
         result = self.chezmoi(*args)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(target.read_bytes(), configured)
@@ -383,7 +401,7 @@ class MacosTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.calls(), [])
         target = self.pam / "sudo_local"
-        target.write_bytes(b"# Preserve me\n")
+        _ = target.write_bytes(b"# Preserve me\n")
         self.env["FAIL_STEP"] = "sudo"
         result = self.run_setup("touch-id")
         self.assertEqual(result.returncode, 7, result.stderr)
@@ -416,7 +434,7 @@ class MacosTests(unittest.TestCase):
             with self.subTest(resource=resource):
                 self.clear_calls()
                 path = self.source / "macos" / resource
-                path.write_bytes(path.read_bytes() + b"\n")
+                _ = path.write_bytes(path.read_bytes() + b"\n")
                 result = self.chezmoi("apply")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 calls = [call for call in self.calls() if call[0] == "osascript"]

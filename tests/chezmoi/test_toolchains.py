@@ -14,6 +14,8 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 FUNCTIONS = ROOT / "home/dot_config/fish/exact_functions"
 FISH = shutil.which("fish")
@@ -21,6 +23,14 @@ FISH = shutil.which("fish")
 
 @unittest.skipUnless(FISH, "fish is required")
 class ShellToolchainTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.temporary: tempfile.TemporaryDirectory[str]
+        self.root: Path
+        self.binaries: Path
+        self.env: dict[str, str]
+
+    @override
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="shell-toolchain-")
         self.addCleanup(self.temporary.cleanup)
@@ -34,12 +44,19 @@ class ShellToolchainTests(unittest.TestCase):
             "XDG_CONFIG_HOME": str(self.root / "config"),
         }
 
-    def executable(self, name, body):
+    def executable(self, name: str, body: str):
         path = self.binaries / name
-        path.write_text(body)
+        _ = path.write_text(body)
         path.chmod(0o755)
 
-    def run_fish(self, function, command, *, cwd=None, input_text=None):
+    def run_fish(
+        self,
+        function: str,
+        command: str,
+        *,
+        cwd: Path | None = None,
+        input_text: str | None = None,
+    ):
         return subprocess.run(
             [
                 str(FISH),
@@ -72,13 +89,13 @@ class ShellToolchainTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, f"{expected} {expected}/bin\n")
 
-    def check_pnpm(self, setup):
-        self.env.pop("PNPM_HOME", None)
-        self.env.pop("XDG_DATA_HOME", None)
+    def check_pnpm(self, setup: str):
+        _ = self.env.pop("PNPM_HOME", None)
+        _ = self.env.pop("XDG_DATA_HOME", None)
         self.env["fish_platform"] = "darwin"
         conf = self.root / "config/fish/conf.d"
         conf.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(FUNCTIONS.parent / "exact_conf.d/99-pnpm.fish", conf)
+        _ = shutil.copy2(FUNCTIONS.parent / "exact_conf.d/99-pnpm.fish", conf)
         result = self.run_fish(
             "../exact_conf.d/00-core-functions.fish",
             f"""
@@ -121,11 +138,11 @@ EOF
         self.executable(
             "chezmoi",
             '#!/bin/sh\necho "$3" >> "$HOME/calls"\n'
-            'case "$3" in\n'
-            'diff) exit "$diff_status";;\n'
-            'add) exit "$add_status";;\n'
-            'commit) exit "$commit_status";;\n'
-            "*) exit 99;;\nesac\n",
+            + 'case "$3" in\n'
+            + 'diff) exit "$diff_status";;\n'
+            + 'add) exit "$add_status";;\n'
+            + 'commit) exit "$commit_status";;\n'
+            + "*) exit 99;;\nesac\n",
         )
         self.executable(
             "git",
@@ -159,9 +176,9 @@ EOF
         repo = self.root / ".local/share/chezmoi"
         repo.mkdir(parents=True)
         brewfile = repo / "Brewfile"
-        brewfile.write_text('brew "uv"\n')
+        _ = brewfile.write_text('brew "uv"\n')
         for args in (("init",), ("add", "Brewfile")):
-            subprocess.run(
+            _ = subprocess.run(
                 [git, "-C", str(repo), *args],
                 env=self.env,
                 capture_output=True,
@@ -171,13 +188,15 @@ EOF
         self.executable(
             "chezmoi",
             '#!/bin/sh\nif [ "$3" = diff ]; then\n'
-            ' echo "chezmoi: git: exit status 1" >&2\n exit 1\nfi\n'
-            'echo "$3" >> "$HOME/calls"\n',
+            + ' echo "chezmoi: git: exit status 1" >&2\n exit 1\nfi\n'
+            + 'echo "$3" >> "$HOME/calls"\n',
         )
         for changed in (False, True):
             with self.subTest(changed=changed):
                 (self.root / "calls").unlink(missing_ok=True)
-                brewfile.write_text('brew "uv"\n' + ('brew "git"\n' if changed else ""))
+                _ = brewfile.write_text(
+                    'brew "uv"\n' + ('brew "git"\n' if changed else "")
+                )
                 result = self.run_fish("exact_darwin/brew.fish", "brew-backup")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr, "")
@@ -190,10 +209,10 @@ EOF
     def test_gi_stops_at_each_failed_step(self):
         prelude = (
             "function git\n"
-            ' echo $argv[1] >> "$HOME/calls"\n'
-            ' if test "$argv[1]" = "$failed_step"; return 7; end\n'
-            ' if test "$argv[1]" = rev-parse; echo $initial_branch; end\n'
-            " return 0\nend\n"
+            + ' echo $argv[1] >> "$HOME/calls"\n'
+            + ' if test "$argv[1]" = "$failed_step"; return 7; end\n'
+            + ' if test "$argv[1]" = rev-parse; echo $initial_branch; end\n'
+            + " return 0\nend\n"
         )
         steps = ["init", "add", "commit", "rev-parse", "branch"]
         for failed_step in (*steps, ""):
@@ -221,7 +240,7 @@ EOF
         result = self.run_fish(
             "gi.fish",
             "function rm; return 9; end\n"
-            'function git; echo called > "$HOME/calls"; end\ngi',
+            + 'function git; echo called > "$HOME/calls"; end\ngi',
             cwd=self.root,
             input_text="y\n",
         )
@@ -237,19 +256,19 @@ EOF
         self.executable(
             "xattr",
             f"#!{sys.executable}\nimport json, os, sys\nfrom pathlib import Path\n"
-            "with (Path(os.environ['HOME']) / 'marked').open('a') as log:\n"
-            "    log.write(json.dumps(str(Path(sys.argv[-1]))) + '\\n')\n",
+            + "with (Path(os.environ['HOME']) / 'marked').open('a') as log:\n"
+            + "    log.write(json.dumps(str(Path(sys.argv[-1]))) + '\\n')\n",
         )
         repo = (self.root / "project with spaces").resolve()
-        subprocess.run([git, "init", "-q", str(repo)], env=self.env, check=True)
-        (repo / ".gitignore").write_text("ignored*/\n*.cache\n")
+        _ = subprocess.run([git, "init", "-q", str(repo)], env=self.env, check=True)
+        _ = (repo / ".gitignore").write_text("ignored*/\n*.cache\n")
         names = ("ignored\nname", "ignored end\n", "ignored regular")
         for name in names:
             (repo / name).mkdir()
-            (repo / name / "data").write_text("ignored")
-        (repo / "odd\nname.cache").write_text("ignored")
-        (repo / "ignored").write_text("not ignored")
-        (repo / "odd").write_text("not ignored")
+            _ = (repo / name / "data").write_text("ignored")
+        _ = (repo / "odd\nname.cache").write_text("ignored")
+        _ = (repo / "ignored").write_text("not ignored")
+        _ = (repo / "odd").write_text("not ignored")
         self.env["repo"] = str(repo)
         result = self.run_fish(
             "exact_darwin/stop-sync-gitignored.fish",
@@ -273,11 +292,11 @@ EOF
         self.executable(
             "git",
             f"#!{sys.executable}\nimport os, sys\n"
-            "if 'rev-parse' in sys.argv:\n"
-            "    print(os.environ['HOME'])\n"
-            "elif os.environ['query_status'] != '0':\n"
-            "    sys.stdout.buffer.write(b'partial\\x00')\n"
-            "    sys.exit(19)\n",
+            + "if 'rev-parse' in sys.argv:\n"
+            + "    print(os.environ['HOME'])\n"
+            + "elif os.environ['query_status'] != '0':\n"
+            + "    sys.stdout.buffer.write(b'partial\\x00')\n"
+            + "    sys.exit(19)\n",
         )
         self.executable("xattr", '#!/bin/sh\necho called > "$HOME/marked"\n')
         for query_status in (19, 0):
@@ -295,8 +314,8 @@ EOF
         self.executable(
             "git",
             f"#!{sys.executable}\n"
-            "import json, os, sys\nfrom pathlib import Path\n"
-            "(Path(os.environ['HOME']) / 'calls.json').write_text(json.dumps(sys.argv[1:]))\n",
+            + "import json, os, sys\nfrom pathlib import Path\n"
+            + "(Path(os.environ['HOME']) / 'calls.json').write_text(json.dumps(sys.argv[1:]))\n",
         )
         for command in ("mkdir", "dirname", "seq"):
             binary = shutil.which(command)
@@ -313,7 +332,7 @@ EOF
                 result = self.run_fish(
                     "gcl.fish",
                     'set -g gcl_remote_host_base_dirs work.example "$HOME/clone root"\n'
-                    'gcl "$remote" --depth=1',
+                    + 'gcl "$remote" --depth=1',
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(
@@ -331,10 +350,10 @@ EOF
         keyring.parent.mkdir(parents=True)
         prelude = (
             "function __ensure_user_dbus_env; return 0; end\n"
-            "function __gnome_keyring_require_commands; return 0; end\n"
-            "function __gnome_keyring_restart_secret_service; return 0; end\n"
-            "function __gnome_keyring_kill_stuck_secret_tool; return 0; end\n"
-            "function __gnome_keyring_login_keyring_locked; echo $mock_locked; end\n"
+            + "function __gnome_keyring_require_commands; return 0; end\n"
+            + "function __gnome_keyring_restart_secret_service; return 0; end\n"
+            + "function __gnome_keyring_kill_stuck_secret_tool; return 0; end\n"
+            + "function __gnome_keyring_login_keyring_locked; echo $mock_locked; end\n"
         )
         for command, locked, status in (
             ("gnome-keyring-restart", "false", 0),
@@ -345,7 +364,7 @@ EOF
             ("gnome-keyring-unlock", "true", 1),
         ):
             with self.subTest(command=command, locked=locked):
-                keyring.write_bytes(b"existing keyring data")
+                _ = keyring.write_bytes(b"existing keyring data")
                 keyring.chmod(0o600)
                 self.env["mock_locked"] = locked
                 result = self.run_fish(
@@ -358,13 +377,13 @@ EOF
     def test_rdp_setup_propagates_view_only_failure(self):
         prelude = (
             "function __ensure_user_dbus_env; return 0; end\n"
-            "function __grd_rdp_require_commands; return 0; end\n"
-            "function gnome-keyring-status; return 0; end\n"
-            "function isatty; return 0; end\n"
-            "function __grd_rdp_timeout\n"
-            ' printf "%s\\n" "$argv" >> "$HOME/calls"\n'
-            " if contains -- disable-view-only $argv; return $view_status; end\n"
-            " return 0\nend\n"
+            + "function __grd_rdp_require_commands; return 0; end\n"
+            + "function gnome-keyring-status; return 0; end\n"
+            + "function isatty; return 0; end\n"
+            + "function __grd_rdp_timeout\n"
+            + ' printf "%s\\n" "$argv" >> "$HOME/calls"\n'
+            + " if contains -- disable-view-only $argv; return $view_status; end\n"
+            + " return 0\nend\n"
         )
         for status in (7, 0):
             (self.root / "calls").unlink(missing_ok=True)
@@ -387,7 +406,7 @@ EOF
             assert binary
             (self.binaries / command).symlink_to(binary)
         outside = self.root / "gradlew"
-        outside.write_text("#!/bin/sh\necho OUTSIDE\n")
+        _ = outside.write_text("#!/bin/sh\necho OUTSIDE\n")
         outside.chmod(0o755)
         for boundary in ("directory", "file"):
             repo = self.root / boundary
@@ -395,7 +414,7 @@ EOF
             nested.mkdir(parents=True)
             git = repo / ".git"
             if boundary == "file":
-                git.write_text("gitdir: /unused\n")
+                _ = git.write_text("gitdir: /unused\n")
             else:
                 git.mkdir()
             result = self.run_fish(
@@ -404,7 +423,7 @@ EOF
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), "GLOBAL --version")
             wrapper = repo / "gradlew"
-            wrapper.write_text('#!/bin/sh\nprintf "LOCAL %s\\n" "$*"\n')
+            _ = wrapper.write_text('#!/bin/sh\nprintf "LOCAL %s\\n" "$*"\n')
             wrapper.chmod(0o755)
             result = self.run_fish(
                 "gradle-or-gradlew.fish", "gradle-or-gradlew test", cwd=nested
@@ -426,10 +445,10 @@ EOF
         app = self.root / "GitKraken.app"
         binary = app / "Contents/MacOS/GitKraken"
         binary.parent.mkdir(parents=True)
-        binary.write_text(
+        _ = binary.write_text(
             f"#!{sys.executable}\n"
-            "import json, os, sys\nfrom pathlib import Path\n"
-            "(Path(os.environ['HOME']) / 'calls.json').write_text(json.dumps(sys.argv[1:]))\n"
+            + "import json, os, sys\nfrom pathlib import Path\n"
+            + "(Path(os.environ['HOME']) / 'calls.json').write_text(json.dumps(sys.argv[1:]))\n"
         )
         binary.chmod(0o755)
         realpath = shutil.which("realpath")
@@ -529,7 +548,12 @@ EOF
                 self.assertEqual(list((self.root / "temp files").iterdir()), [])
 
     def run_flutter(
-        self, platform, *, corrupt=False, fail_tempfile=None, temporary=None
+        self,
+        platform: str,
+        *,
+        corrupt: bool = False,
+        fail_tempfile: int | None = None,
+        temporary: Path | None = None,
     ):
         shutil.rmtree(self.root / "flutter", ignore_errors=True)
         (self.root / "calls").unlink(missing_ok=True)
@@ -549,18 +573,18 @@ EOF
             self.executable(
                 "mktemp",
                 f"#!{sys.executable}\n"
-                "import os, sys\nfrom pathlib import Path\n"
-                "counter = Path(os.environ['HOME']) / 'allocations'\n"
-                "count = int(counter.read_text()) + 1 if counter.exists() else 1\n"
-                "counter.write_text(str(count))\n"
-                f"if count == {fail_tempfile}: sys.exit(73)\n"
-                f"os.execv({shutil.which('mktemp')!r}, ['mktemp', *sys.argv[1:]])\n",
+                + "import os, sys\nfrom pathlib import Path\n"
+                + "counter = Path(os.environ['HOME']) / 'allocations'\n"
+                + "count = int(counter.read_text()) + 1 if counter.exists() else 1\n"
+                + "counter.write_text(str(count))\n"
+                + f"if count == {fail_tempfile}: sys.exit(73)\n"
+                + f"os.execv({shutil.which('mktemp')!r}, ['mktemp', *sys.argv[1:]])\n",
             )
         self.executable("uname", "#!/bin/sh\necho arm64\n")
         archive = (
             "flutter_macos.zip" if platform == "darwin" else "flutter_linux.tar.xz"
         )
-        (self.root / "manifest.json").write_text(
+        _ = (self.root / "manifest.json").write_text(
             json.dumps(
                 {
                     "base_url": "https://example.invalid/flutter",
@@ -578,7 +602,7 @@ EOF
         binary_body = b'#!/bin/sh\necho "$*" >> "$HOME/calls"\n'
         bundle = self.root / "bundle"
         if corrupt:
-            bundle.write_bytes(b"not an archive")
+            _ = bundle.write_bytes(b"not an archive")
         elif platform == "darwin":
             with zipfile.ZipFile(bundle, "w") as zipped:
                 info = zipfile.ZipInfo("flutter/bin/flutter")
@@ -593,22 +617,22 @@ EOF
         self.executable(
             "curl",
             f"#!{sys.executable}\n"
-            "import os, shutil, sys\nfrom pathlib import Path\n"
-            "args = sys.argv[1:]\n"
-            "destination = args[args.index('-o') + 1]\n"
-            "with (Path(os.environ['HOME']) / 'downloads').open('a') as log:\n"
-            "    log.write(destination + '\\n')\n"
-            "source = 'manifest.json' if any(arg.endswith('.json') for arg in args) else 'bundle'\n"
-            "shutil.copyfile(Path(os.environ['HOME']) / source, destination)\n",
+            + "import os, shutil, sys\nfrom pathlib import Path\n"
+            + "args = sys.argv[1:]\n"
+            + "destination = args[args.index('-o') + 1]\n"
+            + "with (Path(os.environ['HOME']) / 'downloads').open('a') as log:\n"
+            + "    log.write(destination + '\\n')\n"
+            + "source = 'manifest.json' if any(arg.endswith('.json') for arg in args) else 'bundle'\n"
+            + "shutil.copyfile(Path(os.environ['HOME']) / source, destination)\n",
         )
         return self.run_fish(
             "flutter-init.fish",
             f"set -g fish_platform {platform}\n"
-            "function fish_add_path_if_exists; fish_add_path --path $argv; end\n"
-            "flutter-init; or exit $status\n"
-            "flutter-init",
+            + "function fish_add_path_if_exists; fish_add_path --path $argv; end\n"
+            + "flutter-init; or exit $status\n"
+            + "flutter-init",
         )
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

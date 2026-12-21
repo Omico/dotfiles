@@ -9,6 +9,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 SNIPPET = ROOT / "home/dot_config/fish/exact_conf.d/20-android.fish"
 FISH = shutil.which("fish")
@@ -16,6 +18,14 @@ FISH = shutil.which("fish")
 
 @unittest.skipUnless(FISH, "fish is required")
 class AndroidPathTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.temporary: tempfile.TemporaryDirectory[str]
+        self.root: Path
+        self.binaries: Path
+        self.env: dict[str, str]
+
+    @override
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="android-path-")
         self.addCleanup(self.temporary.cleanup)
@@ -28,9 +38,9 @@ class AndroidPathTests(unittest.TestCase):
             "PATH": os.pathsep.join((str(self.binaries), os.environ.get("PATH", ""))),
         }
 
-    def stub_android(self, sdk_path, status=0):
+    def stub_android(self, sdk_path: Path, status: int = 0):
         path = self.binaries / "android"
-        path.write_text(
+        _ = path.write_text(
             textwrap.dedent(
                 f"""\
                 #!/bin/sh

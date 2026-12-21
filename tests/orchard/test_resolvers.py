@@ -16,10 +16,10 @@ APPS = ROOT / "home/dot_config/exact_orchard/exact_apps"
 
 @unittest.skipUnless(FISH and shutil.which("jq"), "fish and jq are required")
 class ResolverTests(unittest.TestCase):
-    def run_resolver(self, package, architecture, mock):
+    def run_resolver(self, package: str, architecture: str, mock: str):
         with tempfile.TemporaryDirectory(prefix="orchard-resolver-") as directory:
             library = Path(directory) / "orchard.fish"
-            library.write_text(
+            _ = library.write_text(
                 (ROOT / "home/dot_local/bin/executable_orchard")
                 .read_text()
                 .split("# Main entry\n")[0]
@@ -30,11 +30,11 @@ class ResolverTests(unittest.TestCase):
                     "--no-config",
                     "-c",
                     f"source {shlex.quote(str(library))}\n"
-                    f"source {shlex.quote(str(APPS / (package + '.fish')))}\n"
+                    + f"source {shlex.quote(str(APPS / (package + '.fish')))}\n"
                     + mock
                     + "\nfunction uname; echo $MOCK_ARCH; end\n"
-                    "orchard_resolve_download_url_callback; or exit $status\n"
-                    'printf "%s\\n" "$orchard_app_download_url"',
+                    + "orchard_resolve_download_url_callback; or exit $status\n"
+                    + 'printf "%s\\n" "$orchard_app_download_url"',
                 ],
                 env={**os.environ, "HOME": directory, "MOCK_ARCH": architecture},
                 capture_output=True,
@@ -85,4 +85,4 @@ end
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

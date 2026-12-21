@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 FUNCTION = (
     ROOT / "home/dot_config/fish/exact_functions/exact_darwin/mlflow-launchd.fish"
@@ -17,6 +19,14 @@ FISH = shutil.which("fish")
 
 @unittest.skipUnless(FISH, "fish is required")
 class MLflowLaunchdTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.temporary: tempfile.TemporaryDirectory[str]
+        self.root: Path
+        self.binaries: Path
+        self.env: dict[str, str]
+
+    @override
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="mlflow-launchd-")
         self.addCleanup(self.temporary.cleanup)
@@ -39,12 +49,12 @@ class MLflowLaunchdTests(unittest.TestCase):
             "PATH": str(self.binaries),
         }
 
-    def executable(self, name, body):
+    def executable(self, name: str, body: str):
         path = self.binaries / name
-        path.write_text(body)
+        _ = path.write_text(body)
         path.chmod(0o755)
 
-    def run_mlflow(self, command):
+    def run_mlflow(self, command: str):
         result = subprocess.run(
             [
                 str(FISH),
@@ -52,7 +62,7 @@ class MLflowLaunchdTests(unittest.TestCase):
                 "-c",
                 (
                     "set -g fish_platform darwin\n"
-                    f"source {shlex.quote(str(FUNCTION))}\n{command}"
+                    + f"source {shlex.quote(str(FUNCTION))}\n{command}"
                 ),
             ],
             env=self.env,
@@ -73,7 +83,7 @@ class MLflowLaunchdTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("MLFLOW_PORT", result.stderr)
                 self.assertEqual(calls, [])
-        self.env.pop("MLFLOW_PORT")
+        _ = self.env.pop("MLFLOW_PORT")
 
     def test_plist_escapes_the_data_directory(self):
         self.env["MLFLOW_DATA_DIR"] = str(self.root / "data&dir")
@@ -92,7 +102,7 @@ class MLflowLaunchdTests(unittest.TestCase):
         self.assertEqual(rendered.returncode, 0, rendered.stderr)
         plist = self.root / "Library/LaunchAgents/io.local.mlflow.plist"
         plist.parent.mkdir(parents=True)
-        plist.write_text(rendered.stdout)
+        _ = plist.write_text(rendered.stdout)
         (self.root / "calls").unlink(missing_ok=True)
         result, calls = self.run_mlflow("mlflow-launchd start")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -108,7 +118,7 @@ class MLflowLaunchdTests(unittest.TestCase):
         self.assertEqual(rendered.returncode, 0, rendered.stderr)
         plist = self.root / "Library/LaunchAgents/io.local.mlflow.plist"
         plist.parent.mkdir(parents=True)
-        plist.write_text(rendered.stdout)
+        _ = plist.write_text(rendered.stdout)
         (self.root / "calls").unlink(missing_ok=True)
         self.env["MLFLOW_PORT"] = "5001"
         result, calls = self.run_mlflow("mlflow-launchd start")

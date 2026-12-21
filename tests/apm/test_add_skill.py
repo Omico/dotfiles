@@ -46,7 +46,7 @@ class AddSkillTests(unittest.TestCase):
                 ],
             )
 
-    def exercise(self, stage, global_source=False, existing=True):
+    def exercise(self, stage: str, global_source: bool = False, existing: bool = True):
         with tempfile.TemporaryDirectory(prefix="apm-add-test-") as directory:
             root = Path(directory)
             sources = root / "source/dot_apm"
@@ -54,16 +54,18 @@ class AddSkillTests(unittest.TestCase):
             sources.mkdir(parents=True)
             runtime.mkdir()
             for name in ("base", "external"):
-                (sources / f"apm.{name}.yml").write_text("dependencies:\n  apm: []\n")
-            (sources / "apm.environment").write_text("external\n")
+                _ = (sources / f"apm.{name}.yml").write_text(
+                    "dependencies:\n  apm: []\n"
+                )
+            _ = (sources / "apm.environment").write_text("external\n")
             source = sources / ("apm.base.yml" if global_source else "apm.custom.yml")
             original = (
                 b'# Keep this comment.\ndependencies:\n  apm: ["existing/package"]\n'
             )
             if existing:
-                source.write_bytes(original)
+                _ = source.write_bytes(original)
                 source.chmod(0o600)
-                (runtime / "apm.yml").write_bytes(b"# Original runtime\n")
+                _ = (runtime / "apm.yml").write_bytes(b"# Original runtime\n")
             failure = {
                 "add": "__apm-add-to-source",
                 "merge": "__apm-merge-source-config",
@@ -137,4 +139,4 @@ end
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

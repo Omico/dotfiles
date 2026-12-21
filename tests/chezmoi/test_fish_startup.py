@@ -9,6 +9,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 FUNCTION = ROOT / "home/dot_config/fish/exact_functions/fish-startup.fish"
 FISH = shutil.which("fish")
@@ -16,6 +18,14 @@ FISH = shutil.which("fish")
 
 @unittest.skipUnless(FISH, "fish is required")
 class FishStartupTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.temporary: tempfile.TemporaryDirectory[str]
+        self.root: Path
+        self.binaries: Path
+        self.env: dict[str, str]
+
+    @override
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="fish-startup-")
         self.addCleanup(self.temporary.cleanup)
@@ -28,12 +38,12 @@ class FishStartupTests(unittest.TestCase):
             "PATH": os.pathsep.join((str(self.binaries), os.environ.get("PATH", ""))),
         }
 
-    def stub_fish(self, body):
+    def stub_fish(self, body: str):
         path = self.binaries / "fish"
-        path.write_text(body)
+        _ = path.write_text(body)
         path.chmod(0o755)
 
-    def run_startup(self, command):
+    def run_startup(self, command: str):
         return subprocess.run(
             [
                 str(FISH),

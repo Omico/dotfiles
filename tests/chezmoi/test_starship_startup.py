@@ -9,6 +9,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 SNIPPET = ROOT / "home/dot_config/fish/exact_conf.d/99-starship.fish"
 FISH = shutil.which("fish")
@@ -16,6 +18,14 @@ FISH = shutil.which("fish")
 
 @unittest.skipUnless(FISH, "fish is required")
 class StarshipStartupTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.temporary: tempfile.TemporaryDirectory[str]
+        self.root: Path
+        self.binaries: Path
+        self.env: dict[str, str]
+
+    @override
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="starship-startup-")
         self.addCleanup(self.temporary.cleanup)
@@ -28,7 +38,7 @@ class StarshipStartupTests(unittest.TestCase):
             "PATH": os.pathsep.join((str(self.binaries), os.environ.get("PATH", ""))),
         }
         stub = self.binaries / "starship"
-        stub.write_text(
+        _ = stub.write_text(
             textwrap.dedent(
                 """\
                 #!/bin/sh
@@ -38,7 +48,7 @@ class StarshipStartupTests(unittest.TestCase):
         )
         stub.chmod(0o755)
 
-    def run_snippet(self, interactive):
+    def run_snippet(self, interactive: bool):
         flag = "-ic" if interactive else "-c"
         return subprocess.run(
             [

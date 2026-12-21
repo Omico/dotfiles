@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 FISH = shutil.which("fish")
 ORCHARD = ROOT / "home/dot_local/bin/executable_orchard"
@@ -14,17 +16,23 @@ ORCHARD = ROOT / "home/dot_local/bin/executable_orchard"
 
 @unittest.skipUnless(FISH, "fish is required")
 class ValidationTests(unittest.TestCase):
-    def setUp(self):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.root: Path
+        self.apps: Path
+
+    @override
+    def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory(prefix="orchard-validate-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.apps = self.root / "config/orchard/apps"
         self.apps.mkdir(parents=True)
 
-    def write_app(self, name, body):
-        (self.apps / f"{name}.fish").write_text(body)
+    def write_app(self, name: str, body: str):
+        _ = (self.apps / f"{name}.fish").write_text(body)
 
-    def run_validate(self, *apps):
+    def run_validate(self, *apps: str):
         return subprocess.run(
             [str(FISH), "--no-config", str(ORCHARD), "validate", *apps],
             env={

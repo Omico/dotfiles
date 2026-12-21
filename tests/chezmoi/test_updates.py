@@ -4,14 +4,15 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-if __package__:
-    from .support import render_script
-else:
-    from support import render_script
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from tests.chezmoi.support import render_script
 
 ROOT = Path(__file__).resolve().parents[2]
 FISH = shutil.which("fish")
@@ -22,12 +23,12 @@ CHEZMOI = shutil.which("chezmoi")
 class UpdateTests(unittest.TestCase):
     def run_update(
         self,
-        name,
-        failed_command="",
-        missing=(),
+        name: str,
+        failed_command: str = "",
+        missing: tuple[str, ...] = (),
         *,
-        bootstrap_rust=False,
-        platform="darwin",
+        bootstrap_rust: bool = False,
+        platform: str = "darwin",
     ):
         with tempfile.TemporaryDirectory(prefix="chezmoi-update-") as directory:
             root = Path(directory)
@@ -50,13 +51,13 @@ class UpdateTests(unittest.TestCase):
                 binary = binaries / command
                 if bootstrap_rust and command == "rustc":
                     binary = root / "rustc-stub"
-                binary.write_text(
+                _ = binary.write_text(
                     "#!/bin/sh\n"
-                    f'echo "{command} $*" >> "$HOME/calls"\n'
-                    f'[ "{command} $*" != "$failed_command" ] || exit 7\n'
+                    + f'echo "{command} $*" >> "$HOME/calls"\n'
+                    + f'[ "{command} $*" != "$failed_command" ] || exit 7\n'
                     + (
                         '/bin/mkdir -p "$HOME/.cargo/bin"\n'
-                        '/bin/cp "$HOME/rustc-stub" "$HOME/.cargo/bin/rustc"\n'
+                        + '/bin/cp "$HOME/rustc-stub" "$HOME/.cargo/bin/rustc"\n'
                         if bootstrap_rust and command == "rustup"
                         else ""
                     )
@@ -68,7 +69,7 @@ class UpdateTests(unittest.TestCase):
             script = source.read_text()
             if source.suffix == ".tmpl":
                 config = root / "chezmoi.toml"
-                config.write_text("")
+                _ = config.write_text("")
                 script = render_script(
                     source,
                     config,
@@ -90,8 +91,8 @@ class UpdateTests(unittest.TestCase):
                 fish = ROOT / "home/dot_config/fish"
                 prelude = (
                     'set -gx PNPM_HOME "$HOME"\n'
-                    f"source {shlex.quote(str(fish / 'exact_conf.d/00-core-functions.fish'))}\n"
-                    f"source {shlex.quote(str(fish / 'exact_functions/pnpm.fish'))}\n"
+                    + f"source {shlex.quote(str(fish / 'exact_conf.d/00-core-functions.fish'))}\n"
+                    + f"source {shlex.quote(str(fish / 'exact_functions/pnpm.fish'))}\n"
                 )
             if "node" in name:
                 prelude = "function fnm-upgrade-latest-lts; fnm upgrade; end\n"
@@ -115,14 +116,14 @@ class UpdateTests(unittest.TestCase):
             root = Path(directory)
             source = root / "source"
             source.mkdir()
-            shutil.copy2(ROOT / "home/.chezmoiignore.tmpl", source)
+            _ = shutil.copy2(ROOT / "home/.chezmoiignore.tmpl", source)
             for script in (ROOT / "home").glob("run_after_*"):
                 purpose = script.name.split("-", 2)[2].split(".")[0]
-                (source / script.name).write_text(f"#!/bin/sh\necho {purpose}\n")
+                _ = (source / script.name).write_text(f"#!/bin/sh\necho {purpose}\n")
             config = root / "chezmoi.toml"
-            config.write_text('[update]\ncommand = "true"\n')
+            _ = config.write_text('[update]\ncommand = "true"\n')
 
-            def run(operation):
+            def run(operation: str):
                 return subprocess.check_output(
                     [str(CHEZMOI), "-S", source, "-D", root, "-c", config, operation],
                     env={**os.environ, "HOME": directory},
@@ -302,7 +303,7 @@ class UpdateTests(unittest.TestCase):
 
 @unittest.skipUnless(FISH, "fish is required")
 class NodeUpgradeTests(unittest.TestCase):
-    def run_node(self, failed_command=""):
+    def run_node(self, failed_command: str = ""):
         with tempfile.TemporaryDirectory(prefix="node-upgrade-") as directory:
             root = Path(directory)
             binaries = root / "bin"
@@ -317,9 +318,9 @@ esac
             }
             for name, body in bodies.items():
                 binary = binaries / name
-                binary.write_text(
+                _ = binary.write_text(
                     f'#!/bin/sh\necho "{name} $*" >> "$HOME/calls"\n'
-                    f'[ "{name} $*" != "$failed_command" ] || exit 7\n'
+                    + f'[ "{name} $*" != "$failed_command" ] || exit 7\n'
                     + body
                     + "exit 0\n"
                 )
@@ -368,13 +369,13 @@ class SccacheAgentTests(unittest.TestCase):
     def run_agent(
         self,
         *,
-        loaded=False,
-        loaded_path="/opt/homebrew/bin:/usr/bin:/bin",
-        plist_path="/opt/homebrew/bin:/usr/bin:/bin",
-        domain_status=0,
-        bootout_status=0,
-        bootstrap_status=0,
-        service_text=None,
+        loaded: bool = False,
+        loaded_path: str = "/opt/homebrew/bin:/usr/bin:/bin",
+        plist_path: str = "/opt/homebrew/bin:/usr/bin:/bin",
+        domain_status: int = 0,
+        bootout_status: int = 0,
+        bootstrap_status: int = 0,
+        service_text: str | None = None,
     ):
         with tempfile.TemporaryDirectory(prefix="sccache-agent-") as directory:
             root = Path(directory)
@@ -385,85 +386,85 @@ class SccacheAgentTests(unittest.TestCase):
                 if binary is None:
                     self.skipTest(f"{name} is required")
                 (binaries / name).symlink_to(binary)
-            (binaries / "sccache").write_text(
+            _ = (binaries / "sccache").write_text(
                 '#!/bin/sh\nprintf \'sccache %s\\n\' "$*" >> "$HOME/calls"\nexit 0\n'
             )
             (binaries / "sccache").chmod(0o755)
-            (binaries / "launchctl").write_text(
+            _ = (binaries / "launchctl").write_text(
                 "#!/bin/sh\n"
-                'printf \'launchctl %s\\n\' "$*" >> "$HOME/calls"\n'
-                'case "$1" in\n'
-                "print)\n"
-                '  case "$2" in\n'
-                "  */me.omico.sccache)\n"
-                '    [ "${LOADED:-0}" = 1 ] || exit 1\n'
-                '    /bin/cat "$HOME/launchctl-service.txt"\n'
-                "    exit 0\n"
-                "    ;;\n"
-                "  *)\n"
-                '    exit "${DOMAIN_STATUS:-0}"\n'
-                "    ;;\n"
-                "  esac\n"
-                "  ;;\n"
-                "bootout)\n"
-                '  exit "${BOOTOUT_STATUS:-0}"\n'
-                "  ;;\n"
-                "bootstrap)\n"
-                '  exit "${BOOTSTRAP_STATUS:-0}"\n'
-                "  ;;\n"
-                "esac\n"
-                "exit 0\n"
+                + 'printf \'launchctl %s\\n\' "$*" >> "$HOME/calls"\n'
+                + 'case "$1" in\n'
+                + "print)\n"
+                + '  case "$2" in\n'
+                + "  */me.omico.sccache)\n"
+                + '    [ "${LOADED:-0}" = 1 ] || exit 1\n'
+                + '    /bin/cat "$HOME/launchctl-service.txt"\n'
+                + "    exit 0\n"
+                + "    ;;\n"
+                + "  *)\n"
+                + '    exit "${DOMAIN_STATUS:-0}"\n'
+                + "    ;;\n"
+                + "  esac\n"
+                + "  ;;\n"
+                + "bootout)\n"
+                + '  exit "${BOOTOUT_STATUS:-0}"\n'
+                + "  ;;\n"
+                + "bootstrap)\n"
+                + '  exit "${BOOTSTRAP_STATUS:-0}"\n'
+                + "  ;;\n"
+                + "esac\n"
+                + "exit 0\n"
             )
             (binaries / "launchctl").chmod(0o755)
             plist = root / "Library/LaunchAgents/me.omico.sccache.plist"
             plist.parent.mkdir(parents=True)
             stderr_path = root / "Library/Logs/sccache.log"
-            plist.write_text(
+            _ = plist.write_text(
                 '<?xml version="1.0" encoding="UTF-8"?>\n'
-                '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
-                '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-                '<plist version="1.0"><dict>\n'
-                "<key>Label</key><string>me.omico.sccache</string>\n"
-                "<key>ProgramArguments</key><array>\n"
-                "<string>/usr/bin/env</string><string>sccache</string>\n"
-                "</array>\n"
-                "<key>EnvironmentVariables</key><dict>\n"
-                f"<key>PATH</key><string>{plist_path}</string>\n"
-                "<key>SCCACHE_START_SERVER</key><string>1</string>\n"
-                "<key>SCCACHE_NO_DAEMON</key><string>1</string>\n"
-                "<key>SCCACHE_IDLE_TIMEOUT</key><string>0</string>\n"
-                "</dict>\n"
-                "<key>StandardErrorPath</key>"
-                f"<string>{stderr_path}</string>\n"
-                "</dict></plist>\n"
+                + '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+                + '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+                + '<plist version="1.0"><dict>\n'
+                + "<key>Label</key><string>me.omico.sccache</string>\n"
+                + "<key>ProgramArguments</key><array>\n"
+                + "<string>/usr/bin/env</string><string>sccache</string>\n"
+                + "</array>\n"
+                + "<key>EnvironmentVariables</key><dict>\n"
+                + f"<key>PATH</key><string>{plist_path}</string>\n"
+                + "<key>SCCACHE_START_SERVER</key><string>1</string>\n"
+                + "<key>SCCACHE_NO_DAEMON</key><string>1</string>\n"
+                + "<key>SCCACHE_IDLE_TIMEOUT</key><string>0</string>\n"
+                + "</dict>\n"
+                + "<key>StandardErrorPath</key>"
+                + f"<string>{stderr_path}</string>\n"
+                + "</dict></plist>\n"
             )
             if service_text is None:
                 service_text = (
                     "gui/1/me.omico.sccache = {\n"
-                    "\tprogram = /usr/bin/env\n"
-                    "\targuments = {\n"
-                    "\t\t/usr/bin/env\n"
-                    "\t\tsccache\n"
-                    "\t}\n"
-                    f"\tstderr path = {stderr_path}\n"
-                    "\tinherited environment = {\n"
-                    "\t\tHOME => /tmp\n"
-                    "\t}\n"
-                    "\tdefault environment = {\n"
-                    "\t\tPATH => /usr/bin:/bin\n"
-                    "\t}\n"
-                    "\tenvironment = {\n"
-                    "\t\tSCCACHE_NO_DAEMON => 1\n"
-                    "\t\tSCCACHE_IDLE_TIMEOUT => 0\n"
-                    "\t\tSCCACHE_START_SERVER => 1\n"
-                    f"\t\tPATH => {loaded_path}\n"
-                    "\t\tXPC_SERVICE_NAME => me.omico.sccache\n"
-                    "\t}\n"
-                    "}\n"
+                    + "\tprogram = /usr/bin/env\n"
+                    + "\targuments = {\n"
+                    + "\t\t/usr/bin/env\n"
+                    + "\t\tsccache\n"
+                    + "\t}\n"
+                    + f"\tstderr path = {stderr_path}\n"
+                    + "\tinherited environment = {\n"
+                    + "\t\tHOME => /tmp\n"
+                    + "\t}\n"
+                    + "\tdefault environment = {\n"
+                    + "\t\tPATH => /usr/bin:/bin\n"
+                    + "\t}\n"
+                    + "\tenvironment = {\n"
+                    + "\t\tSCCACHE_NO_DAEMON => 1\n"
+                    + "\t\tSCCACHE_IDLE_TIMEOUT => 0\n"
+                    + "\t\tSCCACHE_START_SERVER => 1\n"
+                    + f"\t\tPATH => {loaded_path}\n"
+                    + "\t\tXPC_SERVICE_NAME => me.omico.sccache\n"
+                    + "\t}\n"
+                    + "}\n"
                 )
-            (root / "launchctl-service.txt").write_text(service_text)
+            _ = (root / "launchctl-service.txt").write_text(service_text)
             config = root / "chezmoi.toml"
-            config.write_text("")
+            _ = config.write_text("")
             script = render_script(
                 ROOT / "home/run_after_91-apply-sccache.fish.tmpl",
                 config,
@@ -535,4 +536,4 @@ class SccacheAgentTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

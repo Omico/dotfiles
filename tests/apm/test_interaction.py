@@ -14,6 +14,8 @@ import time
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 SOURCE = (
     Path(__file__).resolve().parents[2]
     / "home/dot_config/fish/exact_conf.d/99-apm.fish"
@@ -23,27 +25,37 @@ FISH = shutil.which("fish")
 
 def claim_terminal():
     os.setsid()
-    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    _ = fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
 @unittest.skipUnless(FISH, "fish is required")
 class ApmInteractionTests(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="apm-interaction-")
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.root: Path
+        self.sources: Path
+        self.bin: Path
+        self.selector: Path
+
+    @override
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory(prefix="apm-interaction-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
         self.sources = self.root / "dot_apm"
         self.sources.mkdir()
         self.bin = self.root / "bin"
         self.bin.mkdir()
         for name in ("base", "external", "internal"):
-            (self.sources / f"apm.{name}.yml").write_text("dependencies:\n  apm: []\n")
+            _ = (self.sources / f"apm.{name}.yml").write_text(
+                "dependencies:\n  apm: []\n"
+            )
         self.selector = self.sources / "apm.environment"
 
-    def selection_script(self, failed_gh=False):
+    def selection_script(self, failed_gh: bool = False):
         if failed_gh:
             gh = self.bin / "gh"
-            gh.write_text("#!/bin/sh\nexit 1\n")
+            _ = gh.write_text("#!/bin/sh\nexit 1\n")
             gh.chmod(0o755)
         # Only the mock bin is visible: an installed gh cannot mask its absence.
         return f"""
@@ -56,7 +68,7 @@ set -l paths (__apm-require-source-paths); or exit 1
 test (count $paths) -eq 3
 """
 
-    def run_terminal(self, script, answers):
+    def run_terminal(self, script: str, answers: list[bytes]):
         master, slave = pty.openpty()
         try:
             with subprocess.Popen(
@@ -88,17 +100,17 @@ test (count $paths) -eq 3
                             & (termios.ICANON | termios.ECHO)
                             and not probing
                         ):
-                            os.write(master, marker)
+                            _ = os.write(master, marker)
                             probing = True
                         if probing and marker in output:
-                            os.write(master, b"\x15" + answers[sent])
+                            _ = os.write(master, b"\x15" + answers[sent])
                             sent += 1
                             probing = False
                     return process.returncode, output
                 finally:
                     if process.poll() is None:
                         process.kill()
-                        process.wait()
+                        _ = process.wait()
         finally:
             os.close(master)
             os.close(slave)
@@ -208,7 +220,7 @@ __apm-link-skills-to-agents
         (skills / "local").mkdir()
         (links / "local").mkdir()
         marker = links / "local/SKILL.md"
-        marker.write_text("Local skill\n")
+        _ = marker.write_text("Local skill\n")
         result = subprocess.run(
             [str(FISH), "--no-config", "-c", script], capture_output=True, check=False
         )
@@ -222,7 +234,7 @@ __apm-link-skills-to-agents
         foreign = self.root / "plugin-skills"
         (foreign / "plugin").mkdir(parents=True)
         marker = foreign / "plugin/SKILL.md"
-        marker.write_text("Plugin skill\n")
+        _ = marker.write_text("Plugin skill\n")
         agents = self.root / ".agents"
         agents.mkdir()
         link = agents / "skills"
@@ -265,4 +277,4 @@ __apm-link-skills-to-agents
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

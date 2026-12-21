@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -22,49 +23,49 @@ pytestmark = pytest.mark.skipif(
 
 class RimeSetup:
     def __init__(self, root: Path, platform: str):
-        self.root = root
-        self.platform = platform
-        self.source = root / "source"
+        self.root: Path = root
+        self.platform: str = platform
+        self.source: Path = root / "source"
         self.source.mkdir()
-        self.destination = root / "destination"
+        self.destination: Path = root / "destination"
         self.destination.mkdir()
         directory = (
             "Library/Rime" if platform == "darwin" else ".local/share/fcitx5/rime"
         )
-        self.target = self.destination / directory
-        self.custom = (
+        self.target: Path = self.destination / directory
+        self.custom: Path = (
             self.source
             / directory.replace(".local/", "dot_local/")
             / "default.custom.yaml"
         )
         self.custom.parent.mkdir(parents=True)
-        self.custom.write_text("custom\n")
-        shutil.copy(SCRIPT, self.source)
+        _ = self.custom.write_text("custom\n")
+        _ = shutil.copy(SCRIPT, self.source)
         (root / "rime").mkdir()
-        shutil.copy(ROOT / "rime/install.rb", root / "rime")
-        self.config = root / "config.toml"
-        self.config.write_text("")
-        self.binaries = root / "bin"
+        _ = shutil.copy(ROOT / "rime/install.rb", root / "rime")
+        self.config: Path = root / "config.toml"
+        _ = self.config.write_text("")
+        self.binaries: Path = root / "bin"
         self.binaries.mkdir()
         commands = {
             "brew": '[ "$FAIL" != client ] || exit 7\n',
             "git": '[ "$FAIL" != clone ] || exit 7\n'
-            '/bin/mkdir -p "$6"\n/usr/bin/touch "$6/installer.rb"\n',
+            + '/bin/mkdir -p "$6"\n/usr/bin/touch "$6/installer.rb"\n',
             "ruby": '/bin/cat > "$CHOICES_FILE"\n'
-            '[ "$FAIL" != installer ] || exit 7\n'
-            '[ "$FAIL" != incomplete ] || exit 0\n'
-            'if [ -d "$RIME_TARGET" ]; then /bin/mv "$RIME_TARGET" "$RIME_TARGET.old"; fi\n'
-            '/bin/mkdir -p "$RIME_TARGET/cn_dicts"\n'
-            'echo upstream > "$RIME_TARGET/rime_ice.schema.yaml"\n'
-            'echo upstream > "$RIME_TARGET/cn_dicts/base.dict.yaml"\n'
-            'echo upstream > "$RIME_TARGET/default.custom.yaml"\n',
+            + '[ "$FAIL" != installer ] || exit 7\n'
+            + '[ "$FAIL" != incomplete ] || exit 0\n'
+            + 'if [ -d "$RIME_TARGET" ]; then /bin/mv "$RIME_TARGET" "$RIME_TARGET.old"; fi\n'
+            + '/bin/mkdir -p "$RIME_TARGET/cn_dicts"\n'
+            + 'echo upstream > "$RIME_TARGET/rime_ice.schema.yaml"\n'
+            + 'echo upstream > "$RIME_TARGET/cn_dicts/base.dict.yaml"\n'
+            + 'echo upstream > "$RIME_TARGET/default.custom.yaml"\n',
         }
         for name, body in commands.items():
             binary = self.binaries / name
-            binary.write_text(f'#!/bin/sh\necho {name} >> "$CALL_LOG"\n' + body)
+            _ = binary.write_text(f'#!/bin/sh\necho {name} >> "$CALL_LOG"\n' + body)
             binary.chmod(0o755)
 
-    def apply(self, failure=""):
+    def apply(self, failure: str = ""):
         return subprocess.run(
             [
                 str(CHEZMOI),
@@ -101,7 +102,8 @@ class RimeSetup:
 
 @pytest.fixture(params=["darwin", "linux"])
 def rime(tmp_path: Path, request: pytest.FixtureRequest):
-    return RimeSetup(tmp_path, request.param)
+    platform = cast(str, request.param)
+    return RimeSetup(tmp_path, platform)
 
 
 def test_bootstrap_applies_custom_files_and_runs_once(rime: RimeSetup):
@@ -113,8 +115,8 @@ def test_bootstrap_applies_custom_files_and_runs_once(rime: RimeSetup):
     assert (rime.root / "choices").read_text().splitlines() == choices
 
     local = rime.target / "user.yaml"
-    local.write_text("local\n")
-    rime.custom.write_text("changed\n")
+    _ = local.write_text("local\n")
+    _ = rime.custom.write_text("changed\n")
     calls = rime.calls()
     result = rime.apply()
     assert result.returncode == 0, result.stderr
@@ -135,9 +137,9 @@ def test_failed_setup_stops_file_application_and_retries(rime: RimeSetup, failur
 
 def test_existing_configuration_is_backed_up(rime: RimeSetup):
     rime.target.mkdir(parents=True)
-    (rime.target / "rime_ice.schema.yaml").write_text("installed\n")
+    _ = (rime.target / "rime_ice.schema.yaml").write_text("installed\n")
     local = rime.target / "user.yaml"
-    local.write_text("local\n")
+    _ = local.write_text("local\n")
     result = rime.apply()
     assert result.returncode == 0, result.stderr
     backup = rime.target.with_name(rime.target.name + ".old")
@@ -152,7 +154,7 @@ def test_client_failure_retries_even_with_existing_schema(
     rime = RimeSetup(tmp_path, "darwin")
     if configured:
         rime.target.mkdir(parents=True)
-        (rime.target / "rime_ice.schema.yaml").write_text("installed\n")
+        _ = (rime.target / "rime_ice.schema.yaml").write_text("installed\n")
     assert rime.apply("client").returncode != 0
     assert rime.calls() == ["brew"]
     assert not (rime.target / "default.custom.yaml").exists()
@@ -164,7 +166,7 @@ def test_client_failure_retries_even_with_existing_schema(
 
 def test_unsupported_platform_has_no_script(tmp_path: Path):
     config = tmp_path / "config.toml"
-    config.write_text("")
+    _ = config.write_text("")
     assert render_script(SCRIPT, config, {"chezmoi": {"os": "windows"}}).strip() == ""
 
 
@@ -174,16 +176,18 @@ def test_upstream_command_failure_retries_despite_existing_schema(
     rime: RimeSetup, job: str
 ):
     rime.target.mkdir(parents=True)
-    (rime.target / "rime_ice.schema.yaml").write_text("partial\n")
+    _ = (rime.target / "rime_ice.schema.yaml").write_text("partial\n")
     checkout = rime.destination / "Git/Mark24Code/rime-auto-deploy"
     (checkout / "lib").mkdir(parents=True)
-    (checkout / "lib/core.rb").write_text("module RimeDeploy; class Job; end; end\n")
-    (checkout / "installer.rb").write_text(
+    _ = (checkout / "lib/core.rb").write_text(
+        "module RimeDeploy; class Job; end; end\n"
+    )
+    _ = (checkout / "installer.rb").write_text(
         'require "./lib/core"\n'
-        f"module RimeDeploy; class {job} < Job\n"
-        '  def call; system("/bin/sh", "-c", \'[ "$FAIL" != partial ]\'); :next; end\n'
-        "end; end\n"
-        f"RimeDeploy::{job}.new.call\n"
+        + f"module RimeDeploy; class {job} < Job\n"
+        + '  def call; system("/bin/sh", "-c", \'[ "$FAIL" != partial ]\'); :next; end\n'
+        + "end; end\n"
+        + f"RimeDeploy::{job}.new.call\n"
     )
     (rime.binaries / "ruby").unlink()
     (rime.binaries / "ruby").symlink_to(str(RUBY))

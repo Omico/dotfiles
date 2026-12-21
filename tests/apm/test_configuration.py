@@ -7,6 +7,9 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import cast
+
+from typing_extensions import override
 
 ROOT = Path(__file__).resolve().parents[2]
 FISH = shutil.which("fish")
@@ -15,7 +18,16 @@ SOURCE = ROOT / "home/dot_config/fish/exact_conf.d/99-apm.fish"
 
 @unittest.skipUnless(FISH and shutil.which("yq"), "fish and yq are required")
 class ConfigurationTests(unittest.TestCase):
-    def setUp(self):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.root: Path
+        self.sources: Path
+        self.selector: Path
+        self.runtime: Path
+        self.env: dict[str, str]
+
+    @override
+    def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory(prefix="apm-configuration-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -27,7 +39,7 @@ class ConfigurationTests(unittest.TestCase):
             "internal": "internal/package",
             "custom": "local/custom",
         }.items():
-            (self.sources / f"apm.{name}.yml").write_text(
+            _ = (self.sources / f"apm.{name}.yml").write_text(
                 f"dependencies:\n  apm: [{package}]\n"
             )
         self.selector = self.sources / "apm.environment"
@@ -35,7 +47,7 @@ class ConfigurationTests(unittest.TestCase):
         binaries = self.root / "bin"
         binaries.mkdir()
         gh = binaries / "gh"
-        gh.write_text(
+        _ = gh.write_text(
             '#!/bin/sh\necho called >> "$HOME/gh-calls"\nprintf "%s\\n" "$TEST_LOGIN"\nexit "$TEST_GH_STATUS"\n'
         )
         gh.chmod(0o755)
@@ -46,7 +58,13 @@ class ConfigurationTests(unittest.TestCase):
             "PATH": str(binaries) + os.pathsep + os.environ["PATH"],
         }
 
-    def run_fish(self, operation="__apm-merge-source-config", *, login="", status=1):
+    def run_fish(
+        self,
+        operation: str = "__apm-merge-source-config",
+        *,
+        login: str = "",
+        status: int = 1,
+    ):
         return subprocess.run(
             [
                 str(FISH),
@@ -68,14 +86,14 @@ end
             check=False,
         )
 
-    def packages(self, path):
+    def packages(self, path: Path):
         result = subprocess.run(
             ["yq", "-o=json", ".dependencies.apm", str(path)],
             capture_output=True,
             text=True,
             check=True,
         )
-        return json.loads(result.stdout)
+        return cast(list[str], json.loads(result.stdout))
 
     def test_failed_account_detection_does_not_save_selection(self):
         for login in ("", "null"):
@@ -98,7 +116,7 @@ end
                 self.selector.unlink()
 
     def test_saved_selection_preserves_custom_settings_without_account_queries(self):
-        self.selector.write_text("external\n")
+        _ = self.selector.write_text("external\n")
         result = self.run_fish()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -111,7 +129,7 @@ end
             paths.stdout.splitlines()[1], str(self.sources / "apm.custom.yml")
         )
 
-        self.selector.write_text("internal\n")
+        _ = self.selector.write_text("internal\n")
         result = self.run_fish()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -123,12 +141,12 @@ end
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.runtime.read_bytes(), previous)
 
-        self.selector.write_text("invalid\n")
+        _ = self.selector.write_text("invalid\n")
         result = self.run_fish()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.runtime.read_bytes(), previous)
 
-        self.selector.write_text("external\n")
+        _ = self.selector.write_text("external\n")
         result = self.run_fish()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(

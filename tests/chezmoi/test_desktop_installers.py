@@ -8,6 +8,9 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from typing import cast
+
+from typing_extensions import override
 
 from .support import ROOT, render_script
 
@@ -32,6 +35,14 @@ elif name == 'sudo' and args[0] == 'install' and args[-1].endswith('.sources'):
 
 @unittest.skipUnless(FISH and shutil.which("chezmoi"), "fish and chezmoi required")
 class DesktopInstallerTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.temp: tempfile.TemporaryDirectory[str]
+        self.root: Path
+        self.bin: Path
+        self.config: Path
+
+    @override
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="desktop-installers-")
         self.addCleanup(self.temp.cleanup)
@@ -39,13 +50,15 @@ class DesktopInstallerTests(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.config = self.root / "chezmoi.toml"
-        self.config.write_text("")
+        _ = self.config.write_text("")
         for name in ("curl", "sudo", "dpkg", "gpg", "sh"):
             target = self.bin / name
-            target.write_text(f"#!{sys.executable}\n" + STUB)
+            _ = target.write_text(f"#!{sys.executable}\n" + STUB)
             target.chmod(0o755)
 
-    def run_script(self, name, *, platform="linux", codename="noble", **env):
+    def run_script(
+        self, name: str, *, platform: str = "linux", codename: str = "noble", **env: str
+    ):
         script = render_script(
             ROOT / "home" / name,
             self.config,
@@ -92,7 +105,7 @@ class DesktopInstallerTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 7, result.stderr)
                     (self.root / "calls").unlink()
             binary = self.bin / app
-            binary.write_text("#!/bin/sh\nexit 0\n")
+            _ = binary.write_text("#!/bin/sh\nexit 0\n")
             binary.chmod(0o755)
             self.assertEqual(self.run_script(name).returncode, 0)
             self.assertEqual(self.calls(), "")
@@ -130,11 +143,12 @@ class DesktopInstallerTests(unittest.TestCase):
         self.assertEqual(self.run_script(name, FAIL_COMMAND="curl").returncode, 7)
         self.assertNotIn("sudo", self.calls())
         packages = tomllib.loads((ROOT / "home/.chezmoidata/ubuntu.toml").read_text())
-        self.assertIn("cursor", packages["packages"]["ubuntu"]["noble"]["apt"])
+        apt = cast(list[str], packages["packages"]["ubuntu"]["noble"]["apt"])
+        self.assertIn("cursor", apt)
 
     def test_macos_bootstrap_installs_editors_and_fnm(self):
         packages = tomllib.loads((ROOT / "home/.chezmoidata/darwin.toml").read_text())
-        data = packages["packages"]["darwin"]
+        data = cast(dict[str, list[str]], packages["packages"]["darwin"])
         self.assertIn("fnm", data["bootstrap_formulae"])
         self.assertTrue(
             {"chatgpt", "cursor", "ghostty", "zed"}.issubset(data["orchard"])

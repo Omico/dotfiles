@@ -5,14 +5,17 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-if __package__:
-    from .support import render_script
-else:
-    from support import render_script
+from typing_extensions import override
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from tests.chezmoi.support import render_script
 
 ROOT = Path(__file__).resolve().parents[2]
 FISH = shutil.which("fish")
@@ -21,6 +24,14 @@ CHEZMOI = shutil.which("chezmoi")
 
 @unittest.skipUnless(FISH and CHEZMOI, "fish and chezmoi are required")
 class AppSettingsTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.home: Path
+        self.repository: Path
+        self.source: Path
+        self.config: Path
+
+    @override
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="app settings ")
         self.addCleanup(directory.cleanup)
@@ -28,20 +39,27 @@ class AppSettingsTests(unittest.TestCase):
         self.repository = self.home / r"repository 'quotes' $dollars \backslash"
         self.source = self.repository / "app-settings"
         self.source.mkdir(parents=True)
-        shutil.copy2(ROOT / "app-settings/apply.fish", self.source / "apply.fish")
+        _ = shutil.copy2(ROOT / "app-settings/apply.fish", self.source / "apply.fish")
         for app in ("vscode-based", "zed", "codex"):
             (self.source / app).mkdir()
-        (self.source / "vscode-based/shared.json").write_text('{"managed": true}')
-        (self.source / "zed/settings.shared.json").write_text('{"managed": true}')
-        (self.source / "zed/settings.ignored.json").write_text('["local"]')
+        _ = (self.source / "vscode-based/shared.json").write_text('{"managed": true}')
+        _ = (self.source / "zed/settings.shared.json").write_text('{"managed": true}')
+        _ = (self.source / "zed/settings.ignored.json").write_text('["local"]')
         self.config = self.home / "chezmoi.toml"
-        self.config.write_text("")
-        (self.home / "uv-stub").write_text(
+        _ = self.config.write_text("")
+        _ = (self.home / "uv-stub").write_text(
             '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/uv-args"\nexit "$UV_RUN_STATUS"\n'
         )
         (self.home / "uv-stub").chmod(0o755)
 
-    def run_hook(self, app, *, platform="linux", run_status=0, install_status=0):
+    def run_hook(
+        self,
+        app: str,
+        *,
+        platform: str = "linux",
+        run_status: int = 0,
+        install_status: int = 0,
+    ):
         script = render_script(
             ROOT / f"home/run_after_90-apply-{app}-settings.fish.tmpl",
             self.config,
@@ -122,7 +140,7 @@ end
             ("zed", "zed/settings.shared.json"),
         ):
             with self.subTest(app=app):
-                (self.source / shared).write_text("broken")
+                _ = (self.source / shared).write_text("broken")
                 result = self.run_hook(app)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(list(self.home.rglob("settings.json")), [])
@@ -141,4 +159,4 @@ end
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

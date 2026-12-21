@@ -10,6 +10,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 FISH = shutil.which("fish")
 ORCHARD = ROOT / "home/dot_local/bin/executable_orchard"
@@ -43,14 +45,22 @@ sys.exit(subprocess.run([shutil.which(command), *args]).returncode)
 
 @unittest.skipUnless(FISH, "fish is required")
 class InstallTests(unittest.TestCase):
-    def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="orchard-install-")
-        self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.root: Path
+        self.binaries: Path
+        self.library: Path
+        self.env: dict[str, str]
+
+    @override
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="orchard-install-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
         self.binaries = self.root / "bin"
         self.binaries.mkdir()
         self.library = self.root / "orchard.fish"
-        self.library.write_text(ORCHARD.read_text().split("# Main entry\n")[0])
+        _ = self.library.write_text(ORCHARD.read_text().split("# Main entry\n")[0])
         self.env = {
             **os.environ,
             "HOME": str(self.root),
@@ -61,7 +71,7 @@ class InstallTests(unittest.TestCase):
             "PATH": str(self.binaries) + os.pathsep + os.environ["PATH"],
         }
 
-    def run_fish(self, script, *, cwd=None, **env):
+    def run_fish(self, script: str, *, cwd: Path | None = None, **env: str | None):
         return subprocess.run(
             [
                 str(FISH),
@@ -76,19 +86,19 @@ class InstallTests(unittest.TestCase):
             check=False,
         )
 
-    def run_install(self, archive_type, fault="", *, existing=True):
+    def run_install(self, archive_type: str, fault: str = "", *, existing: bool = True):
         fixture = self.root / "source/Demo.app"
         fixture.mkdir(parents=True, exist_ok=True)
-        (fixture / "new").write_text("replacement")
+        _ = (fixture / "new").write_text("replacement")
         target = self.root / "Applications with spaces/Demo.app"
         target.parent.mkdir(exist_ok=True)
         if target.exists():
             shutil.rmtree(target)
         if existing:
             target.mkdir()
-            (target / "old").write_text("working")
+            _ = (target / "old").write_text("working")
         sudo = self.binaries / "sudo"
-        sudo.write_text(f"#!{sys.executable}\n" + SUDO_STUB)
+        _ = sudo.write_text(f"#!{sys.executable}\n" + SUDO_STUB)
         sudo.chmod(0o755)
         archive = self.root / "fixture.zip"
         with zipfile.ZipFile(archive, "w") as zipped:
@@ -100,10 +110,11 @@ class InstallTests(unittest.TestCase):
         )
         result = self.run_fish(
             'function mktemp; command mktemp -d "$HOME/extract.XXXXXX"; end\n'
-            "set -g orchard_app_bundle_name Demo.app\n"
-            "set -g orchard_app_display_name Demo\n"
-            'set -g orchard_app_bundle_path "$HOME/Applications with spaces/Demo.app"\n'
-            'set -g _orchard_app_archive_cache_path "$HOME/fixture.zip"\n' + command,
+            + "set -g orchard_app_bundle_name Demo.app\n"
+            + "set -g orchard_app_display_name Demo\n"
+            + 'set -g orchard_app_bundle_path "$HOME/Applications with spaces/Demo.app"\n'
+            + 'set -g _orchard_app_archive_cache_path "$HOME/fixture.zip"\n'
+            + command,
             fault=fault,
         )
         return result, target
@@ -132,17 +143,17 @@ class InstallTests(unittest.TestCase):
         retry_directory.mkdir()
         apps = self.root / "config/orchard/apps"
         apps.mkdir(parents=True)
-        (apps / "demo.fish").write_text(
+        _ = (apps / "demo.fish").write_text(
             "set -g orchard_app_id demo\n"
-            "set -g orchard_app_display_name Demo\n"
-            "set -g orchard_app_download_url https://example.invalid/demo.zip\n"
-            "set -g orchard_app_download_type zip\n"
-            'set -g orchard_app_bundle_path "$HOME/Demo.app"\n'
-            "function orchard_after_install_callback\n"
-            ' echo callback >> "$HOME/calls"\n'
-            ' test -e "$HOME/fail-callback"; and return 7\n'
-            ' echo ready > "$HOME/cli"\n'
-            "end\n"
+            + "set -g orchard_app_display_name Demo\n"
+            + "set -g orchard_app_download_url https://example.invalid/demo.zip\n"
+            + "set -g orchard_app_download_type zip\n"
+            + 'set -g orchard_app_bundle_path "$HOME/Demo.app"\n'
+            + "function orchard_after_install_callback\n"
+            + ' echo callback >> "$HOME/calls"\n'
+            + ' test -e "$HOME/fail-callback"; and return 7\n'
+            + ' echo ready > "$HOME/cli"\n'
+            + "end\n"
         )
         script = (
             "function _orchard_ensure_archive\n"
@@ -194,14 +205,14 @@ class InstallTests(unittest.TestCase):
     def test_partial_install_and_failed_force_retry_install_before_callback(self):
         apps = self.root / "config/orchard/apps"
         apps.mkdir(parents=True)
-        (apps / "demo.fish").write_text(
+        _ = (apps / "demo.fish").write_text(
             "set -g orchard_app_id demo\n"
-            "set -g orchard_app_display_name Demo\n"
-            "set -g orchard_app_download_url https://example.invalid/demo.pkg\n"
-            "set -g orchard_app_download_type pkg\n"
-            'set -g orchard_app_bundle_path "$HOME/Demo.app"\n'
-            "function orchard_after_install_callback\n"
-            " orchard_cli_wrapper demo Demo\nend\n"
+            + "set -g orchard_app_display_name Demo\n"
+            + "set -g orchard_app_download_url https://example.invalid/demo.pkg\n"
+            + "set -g orchard_app_download_type pkg\n"
+            + 'set -g orchard_app_bundle_path "$HOME/Demo.app"\n'
+            + "function orchard_after_install_callback\n"
+            + " orchard_cli_wrapper demo Demo\nend\n"
         )
         script = r"""
 function osascript; return 0; end
@@ -247,7 +258,7 @@ _orchard_cmd_install install demo $force_arg
                 self.assertEqual(pending.read_text(), "installing\n")
                 if existing:
                     # Earlier versions wrote empty markers before installation.
-                    pending.write_text("")
+                    _ = pending.write_text("")
                 failure.unlink()
                 result = self.run_fish(script, force_arg="")
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -269,7 +280,7 @@ _orchard_cmd_install install demo $force_arg
         cache = self.root / "cache/orchard"
         cache.mkdir(parents=True)
         marker = cache / "archive"
-        marker.write_text("cached")
+        _ = marker.write_text("cached")
         result = self.run_fish("function rm; return 23; end\n_orchard_cmd_cleanup")
         self.assertEqual(result.returncode, 23, result.stderr)
         self.assertNotIn("Cache cleared", result.stdout)
@@ -302,7 +313,7 @@ _orchard_cmd_install install demo $force_arg
 
     def test_download_failure_stops_fresh_and_resumed_archive_preparation(self):
         aria = self.binaries / "aria2c"
-        aria.write_text('#!/bin/sh\nexit "$download_status"\n')
+        _ = aria.write_text('#!/bin/sh\nexit "$download_status"\n')
         aria.chmod(0o755)
         cache = self.root / "cache/orchard"
         cache.mkdir(parents=True)
@@ -314,7 +325,7 @@ _orchard_cmd_install install demo $force_arg
         )
         for resumed in (False, True):
             if resumed:
-                (cache / "demo.zip").write_bytes(b"partial")
+                _ = (cache / "demo.zip").write_bytes(b"partial")
                 (cache / "demo.zip.aria2").touch()
             result = self.run_fish(
                 prelude + "_orchard_download_archive", download_status="7"
@@ -333,13 +344,13 @@ _orchard_cmd_install install demo $force_arg
     def test_defaults_preserve_explicit_paths_and_reset_between_packages(self):
         result = self.run_fish(
             "set -g orchard_app_display_name Demo\n"
-            'set -g orchard_app_bundle_path "$HOME/custom/Demo.app"\n'
-            "_orchard_apply_app_defaults\n"
-            'echo "$orchard_app_bundle_path"\n'
-            "_orchard_clear_app_state\n"
-            "set -g orchard_app_display_name Other\n"
-            "_orchard_apply_app_defaults\n"
-            'echo "$orchard_app_bundle_path"\n'
+            + 'set -g orchard_app_bundle_path "$HOME/custom/Demo.app"\n'
+            + "_orchard_apply_app_defaults\n"
+            + 'echo "$orchard_app_bundle_path"\n'
+            + "_orchard_clear_app_state\n"
+            + "set -g orchard_app_display_name Other\n"
+            + "_orchard_apply_app_defaults\n"
+            + 'echo "$orchard_app_bundle_path"\n'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -347,13 +358,13 @@ _orchard_cmd_install install demo $force_arg
             [str(self.root / "custom/Demo.app"), "/Applications/Other.app"],
         )
 
-    def resolve(self, app, metadata, *, curl_status="0"):
-        (self.root / "metadata").write_text(metadata)
+    def resolve(self, app: str, metadata: str, *, curl_status: str = "0"):
+        _ = (self.root / "metadata").write_text(metadata)
         return self.run_fish(
             'function curl; cat "$HOME/metadata"; return $curl_status; end\n'
-            f"source {shlex.quote(str(APPS / (app + '.fish')))}\n"
-            "orchard_resolve_download_url_callback; or exit $status\n"
-            'printf "%s\\n" "$orchard_app_download_url"',
+            + f"source {shlex.quote(str(APPS / (app + '.fish')))}\n"
+            + "orchard_resolve_download_url_callback; or exit $status\n"
+            + 'printf "%s\\n" "$orchard_app_download_url"',
             curl_status=curl_status,
         )
 
@@ -370,9 +381,9 @@ _orchard_cmd_install install demo $force_arg
                 str(bundle),
             )
         )
-        (apps / "microsoft-auto-update.fish").write_text(package)
+        _ = (apps / "microsoft-auto-update.fish").write_text(package)
         aria = self.binaries / "aria2c"
-        aria.write_text("#!/bin/sh\necho unexpected-download >&2\nexit 91\n")
+        _ = aria.write_text("#!/bin/sh\necho unexpected-download >&2\nexit 91\n")
         aria.chmod(0o755)
         result = self.run_fish("_orchard_cmd_install install microsoft-auto-update")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -407,4 +418,4 @@ _orchard_cmd_install install demo $force_arg
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

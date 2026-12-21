@@ -13,13 +13,20 @@ FISH = shutil.which("fish")
 
 @unittest.skipUnless(FISH, "fish is required")
 class MigrationTests(unittest.TestCase):
-    def run_migration(self, *, query=0, uninstall=0, install=0, plan=False):
+    def run_migration(
+        self,
+        *,
+        query: int = 0,
+        uninstall: int = 0,
+        install: int = 0,
+        plan: bool = False,
+    ):
         with tempfile.TemporaryDirectory(prefix="orchard-migrate-") as directory:
             root = Path(directory)
             apps = root / "config/orchard/apps"
             apps.mkdir(parents=True)
             for app in ("failed", "successful"):
-                (apps / f"{app}.fish").write_text("")
+                _ = (apps / f"{app}.fish").write_text("")
             binaries = root / "bin"
             binaries.mkdir()
             for name, body in {
@@ -38,7 +45,7 @@ exit 0
 """,
             }.items():
                 target = binaries / name
-                target.write_text("#!/bin/sh\n" + body)
+                _ = target.write_text("#!/bin/sh\n" + body)
                 target.chmod(0o755)
             result = subprocess.run(
                 [
@@ -95,4 +102,4 @@ exit 0
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()
