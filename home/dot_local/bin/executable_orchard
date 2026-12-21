@@ -152,6 +152,7 @@ function _orchard_usage
 end
 
 function _orchard_clear_app_state
+    set -e _orchard_dmg_cleanup_failed
     set -e orchard_app_id
     set -e orchard_app_display_name
     set -e orchard_app_download_url
@@ -280,8 +281,16 @@ function _orchard_dmg_mount -a archive
 end
 
 function _orchard_dmg_unmount -a mount_point
-    hdiutil detach "$mount_point" -force -quiet 2>/dev/null
-    string match -q "$_orchard_cache_dir/*" "$mount_point"; and rmdir "$mount_point" 2>/dev/null
+    if not hdiutil detach "$mount_point" -force -quiet
+        echo "Failed to detach DMG at $mount_point" >&2
+    else if test -d "$mount_point"; and not rmdir "$mount_point"
+        echo "Failed to remove DMG mount directory: $mount_point" >&2
+    else
+        return 0
+    end
+    # Keep cleanup failures separate from archive validity and app installation.
+    set -g _orchard_dmg_cleanup_failed true
+    return 1
 end
 
 # Stage the replacement beside the destination and retain the old bundle until promotion.
@@ -359,13 +368,11 @@ function _orchard_dmg_cache_valid -a archive
         return 1
     end
     set -l trial (mktemp -d -t orchard.trial.XXXXXX); or return 1
-    hdiutil attach "$archive" -nobrowse -mountpoint "$trial" >/dev/null 2>&1
-    set -l mount_status $status
-    if test $mount_status -eq 0
-        hdiutil detach "$trial" -force -quiet 2>/dev/null
+    if not hdiutil attach "$archive" -nobrowse -mountpoint "$trial" >/dev/null 2>&1
+        rmdir "$trial" 2>/dev/null
+        return 1
     end
-    rmdir "$trial" 2>/dev/null
-    return $mount_status
+    _orchard_dmg_unmount "$trial"
 end
 
 # -----------------------------------------------------------------------------
@@ -546,6 +553,7 @@ function _orchard_ensure_archive
         echo "Using cache: $archive" >&2
         return 0
     else
+        set -q _orchard_dmg_cleanup_failed; and return 1
         _orchard_remove_archive_cache "$archive"; or return 1
         echo "Downloading $orchard_app_display_name..." >&2
     end
@@ -555,6 +563,7 @@ function _orchard_ensure_archive
         return 1
     end
     if not _orchard_archive_valid
+        set -q _orchard_dmg_cleanup_failed; and return 1
         echo "Invalid archive: $archive" >&2
         _orchard_remove_archive_cache "$archive"
         return 1
@@ -663,7 +672,8 @@ function _orchard_cmd_install
 
     _orchard_prepare_archive; or return 1
     _orchard_install_archive "$pending_callback"; or return 1
-    _orchard_complete_install "$pending_callback"
+    _orchard_complete_install "$pending_callback"; or return $status
+    not set -q _orchard_dmg_cleanup_failed
 end
 
 function _orchard_prepare_archive
@@ -822,6 +832,8 @@ function _orchard_migrate_brew_apply
             set migrate_status 1
         else if not _orchard_complete_install "$pending_callback"
             echo "Setup failed. Retry with orchard install $cask_id" >&2
+            set migrate_status 1
+        else if set -q _orchard_dmg_cleanup_failed
             set migrate_status 1
         end
     end

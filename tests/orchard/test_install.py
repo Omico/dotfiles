@@ -173,6 +173,60 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(marker.exists())
 
+    def test_dmg_validation_cleanup_failure_preserves_archive(self):
+        archive = self.root / "cache/orchard/demo.dmg"
+        archive.parent.mkdir(parents=True)
+        archive.touch()
+        result = self.run_fish("""
+function hdiutil
+    test "$argv[1]" != detach
+end
+function _orchard_download_archive
+    echo unexpected
+end
+set -g orchard_app_download_type dmg
+set -g _orchard_app_archive_cache_path "$_orchard_cache_dir/demo.dmg"
+_orchard_ensure_archive
+""")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("orchard.trial", result.stderr)
+        self.assertNotIn("unexpected", result.stdout)
+        self.assertTrue(archive.exists())
+
+    def test_dmg_cleanup_failure_after_install_does_not_restore_cask(self):
+        for command, failure in (
+            ("_orchard_cmd_install install demo", "detach"),
+            ("_orchard_migrate_brew_apply demo", "detach"),
+            ("_orchard_migrate_brew_apply demo", "rmdir"),
+        ):
+            with self.subTest(command=command, failure=failure):
+                result = self.run_fish(
+                    """
+function _orchard_load_app
+    set -g orchard_app_download_type dmg
+    set -g orchard_app_bundle_name Demo.app
+end
+function _orchard_prepare_archive
+    mkdir -p "$_orchard_cache_dir"
+end
+function brew; echo "brew $argv"; end
+function hdiutil
+    test "$argv[1]" != "$failure"
+end
+function rmdir
+    test "$failure" != rmdir
+end
+function _orchard_dmg_install_app; return 0; end
+function orchard_after_install_callback; echo setup; end
+"""
+                    + command,
+                    failure=failure,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("mount.", result.stderr)
+                self.assertIn("setup", result.stdout)
+                self.assertNotIn("brew install", result.stdout)
+                self.assertNotIn("Setup failed", result.stderr)
 
     def test_failed_callback_is_resumed_without_reinstalling_the_bundle(self):
         self.env["XDG_STATE_HOME"] = "relative-state"
