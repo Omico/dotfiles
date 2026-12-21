@@ -174,6 +174,7 @@ time.sleep(0.2)
         (links / "plugin").symlink_to(plugin)
         (links / "broken").symlink_to(self.root / "missing-plugin")
         (links / "owned").symlink_to(skills / "owned")
+        (links / "alias").symlink_to(skills / "owned")
         (links / "stale").symlink_to(skills / "stale")
         # Redirect only the discovery root; never change the user's HOME.
         source = SOURCE.read_text().replace(
@@ -197,6 +198,7 @@ __apm-link-skills-to-agents
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((links / "plugin").readlink(), plugin)
+            self.assertEqual((links / "alias").readlink(), skills / "owned")
             self.assertEqual(
                 (links / "broken").readlink(), self.root / "missing-plugin"
             )

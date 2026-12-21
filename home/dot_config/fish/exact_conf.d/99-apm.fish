@@ -186,11 +186,9 @@ function __apm-link-skills-to-agents
         set -l name (path basename $entry)
         if test -L $entry
             set -l target (readlink $entry)
-            if string match -q -- "$apm_skills/*" $target
-                if not test -e "$apm_skills/$name"
-                    command rm -f $entry
-                    or return 1
-                end
+            if test "$target" = "$apm_skills/$name"; and not test -e "$entry"
+                command rm -f $entry
+                or return 1
             end
         end
     end
