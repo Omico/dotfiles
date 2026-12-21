@@ -2,6 +2,7 @@
 apt = [
     "apt-transport-https",
     "bridge-utils",
+    "build-essential",
     "code",
     "cpu-checker",
     "curl",
