@@ -11,14 +11,24 @@ import math
 import os
 import stat
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from pathlib import Path
+from typing import Protocol, cast, runtime_checkable
 
 import tomlkit
 from tomlkit.exceptions import ParseError
+from tomlkit.toml_document import TOMLDocument
+
+Snapshot = tuple[bytes, os.stat_result | None]
+Field = tuple[str, ...]
 
 
-def identity(info):
+@runtime_checkable
+class Unwrappable(Protocol):
+    def unwrap(self) -> object: ...
+
+
+def identity(info: os.stat_result | None):
     if info is None:
         return None
     return (
@@ -34,7 +44,7 @@ def identity(info):
     )
 
 
-def read(path, optional=False):
+def read(path: Path, optional: bool = False) -> Snapshot:
     try:
         info = path.lstat()
     except FileNotFoundError:
@@ -49,59 +59,70 @@ def read(path, optional=False):
     return data, info
 
 
-def parse(data):
+def parse(data: bytes):
     return tomlkit.parse(data.decode("utf-8"))
 
 
-def equivalent(left, right):
-    left = left.unwrap() if hasattr(left, "unwrap") else left
-    right = right.unwrap() if hasattr(right, "unwrap") else right
+def equivalent(left: object, right: object) -> bool:
+    left = left.unwrap() if isinstance(left, Unwrappable) else left
+    right = right.unwrap() if isinstance(right, Unwrappable) else right
     if type(left) is not type(right):
         return False
     if isinstance(left, dict):
+        left = cast(dict[str, object], left)
+        right = cast(dict[str, object], right)
         return left.keys() == right.keys() and all(
             equivalent(left[k], right[k]) for k in left
         )
     if isinstance(left, list):
+        left = cast(list[object], left)
+        right = cast(list[object], right)
         return len(left) == len(right) and all(
             equivalent(a, b) for a, b in zip(left, right)
         )
-    if isinstance(left, float) and math.isnan(left) and math.isnan(right):
+    if (
+        isinstance(left, float)
+        and math.isnan(left)
+        and isinstance(right, float)
+        and math.isnan(right)
+    ):
         return True
     return left == right
 
 
-def leaves(table, prefix=()):
+def leaves(
+    table: Mapping[str, object], prefix: Field = ()
+) -> Iterator[tuple[Field, object]]:
     for key, value in table.items():
         path = (*prefix, key)
         if isinstance(value, Mapping):
-            yield from leaves(value, path)
+            yield from leaves(cast(Mapping[str, object], value), path)
         else:
             yield path, value
 
 
-def paths(value):
+def paths(value: object) -> set[Field]:
     if not isinstance(value, list):
         raise ValueError("Field paths must be an array of string arrays")  # noqa: TRY004 - Invalid sync controls use ValueError.
-    result = set()
-    for path in value:
+    result: set[Field] = set()
+    for path in cast(list[object], value):
         if (
             not isinstance(path, list)
             or not path
-            or not all(isinstance(k, str) and k for k in path)
+            or not all(isinstance(k, str) and k for k in cast(list[object], path))
         ):
             raise ValueError("Each field path must be a nonempty string array")
-        result.add(tuple(path))
+        result.add(tuple(cast(list[str], path)))
     return result
 
 
-def plan(live, shared, local):
+def plan(live: TOMLDocument, shared: Mapping[str, object], local: Mapping[str, object]):
     if set(shared) - {"settings", "remove"} or set(local) - {"preserve"}:
         raise ValueError("Unknown sync control field")
     settings = shared.get("settings", {})
     if not isinstance(settings, Mapping):
         raise ValueError("settings must be a table")  # noqa: TRY004 - Invalid sync controls use ValueError.
-    updates = dict(leaves(settings))
+    updates = dict(leaves(cast(Mapping[str, object], settings)))
     removed = paths(shared.get("remove", []))
     preserved = paths(local.get("preserve", []))
     owned = set(updates) | removed
@@ -111,9 +132,9 @@ def plan(live, shared, local):
         if any(path[:i] in owned for i in range(1, len(path))):
             raise ValueError("Field paths cannot overlap")
     result = copy.deepcopy(live)
-    changed = []
+    changed: list[Field] = []
     for path in sorted(owned - preserved):
-        table = result
+        table: MutableMapping[str, object] = result
         for key in path[:-1]:
             if key not in table:
                 if path in removed:
@@ -121,7 +142,7 @@ def plan(live, shared, local):
                 table[key] = tomlkit.table()
             if not isinstance(table[key], Mapping):
                 raise ValueError(f"Expected a table at {path}")  # noqa: TRY004 - Invalid sync controls use ValueError.
-            table = table[key]
+            table = cast(MutableMapping[str, object], table[key])
         else:
             key = path[-1]
             if path in removed:
@@ -142,13 +163,18 @@ def plan(live, shared, local):
     return candidate, changed
 
 
-def unchanged(path, snapshot):
+def unchanged(path: Path, snapshot: Snapshot):
     data, info = read(path, optional=True)
     if data != snapshot[0] or identity(info) != identity(snapshot[1]):
         raise ValueError(f"File changed; run apply again: {path}")
 
 
-def publish(path, snapshot, candidate, inputs):
+def publish(
+    path: Path,
+    snapshot: Snapshot,
+    candidate: bytes,
+    inputs: Sequence[tuple[Path, Snapshot]],
+):
     """Back up and atomically replace a configuration after snapshot checks."""
     data, info = snapshot
     mode = stat.S_IMODE(info.st_mode) if info else 0o600
@@ -157,7 +183,7 @@ def publish(path, snapshot, candidate, inputs):
     backup = None
     try:
         with os.fdopen(fd, "wb") as stream:
-            stream.write(candidate)
+            _ = stream.write(candidate)
             stream.flush()
             os.fchmod(stream.fileno(), mode)
             os.fsync(stream.fileno())
@@ -177,7 +203,7 @@ def publish(path, snapshot, candidate, inputs):
             )
             backup = Path(backup_name)
             with os.fdopen(backup_fd, "wb") as stream:
-                stream.write(data)
+                _ = stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
         for source, original in inputs:
@@ -191,7 +217,7 @@ def publish(path, snapshot, candidate, inputs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    _ = parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Validate and list changes without writing",
@@ -210,7 +236,7 @@ def main():
     candidate, changed = plan(parse(snapshot[0]), parse(shared[0]), parse(local[0]))
     for field in changed:
         print("Change: " + repr(list(field)))
-    if args.dry_run or not changed:
+    if cast(bool, args.dry_run) or not changed:
         print("Candidate valid; " + ("no changes." if not changed else "dry run only."))
         return
     codex_home.mkdir(mode=0o700, parents=True, exist_ok=True)

@@ -6,10 +6,38 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterator, Mapping
 from pathlib import Path
+from typing import Protocol, cast, runtime_checkable
 from unittest.mock import patch
 
 from tomlkit.exceptions import ParseError
+from tomlkit.toml_document import TOMLDocument
+from typing_extensions import override
+
+Field = tuple[str, ...]
+Snapshot = tuple[bytes, os.stat_result | None]
+
+
+@runtime_checkable
+class Settings(Protocol):
+    def parse(self, data: bytes) -> TOMLDocument: ...
+    def plan(
+        self, live: TOMLDocument, shared: TOMLDocument, local: TOMLDocument
+    ) -> tuple[bytes, list[Field]]: ...
+    def leaves(self, table: Mapping[str, object]) -> Iterator[tuple[Field, object]]: ...
+    def read(self, path: Path, optional: bool = False) -> Snapshot: ...
+    def identity(self, info: os.stat_result) -> tuple[int, ...]: ...
+    def publish(
+        self,
+        path: Path,
+        snapshot: Snapshot,
+        candidate: bytes,
+        inputs: list[tuple[Path, Snapshot]],
+    ) -> Path | None: ...
+    def unchanged(self, path: Path, snapshot: Snapshot) -> None: ...
+    def main(self) -> None: ...
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
@@ -17,12 +45,14 @@ SPEC = importlib.util.spec_from_file_location(
 )
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError("Failed to load Codex settings helper")
-sync = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(sync)
+module = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(module)
+assert isinstance(module, Settings)
+sync = module
 
 
 class MergeTests(unittest.TestCase):
-    def merge(self, live, shared, local=""):
+    def merge(self, live: str, shared: str, local: str = ""):
         return sync.plan(
             sync.parse(live.encode()),
             sync.parse(shared.encode()),
@@ -124,7 +154,7 @@ env_key = "EXAMPLE_PROVIDER_API_KEY"
     def test_bool_and_integer_are_not_equal_preferences(self):
         candidate, changed = self.merge("x=true\n", "[settings]\nx=1\n")
         self.assertEqual(changed, [("x",)])
-        self.assertIsInstance(sync.parse(candidate)["x"], int)
+        self.assertIsInstance(cast(object, sync.parse(candidate)["x"]), int)
 
     def test_arrays_replace_as_a_unit(self):
         candidate, _ = self.merge('x=["a","b"]\n', '[settings]\nx=["c"]\n')
@@ -146,11 +176,11 @@ env_key = "EXAMPLE_PROVIDER_API_KEY"
                 self.subTest(shared=shared, local=local),
                 self.assertRaises(ValueError),
             ):
-                self.merge(live, shared, local)
+                _ = self.merge(live, shared, local)
 
     def test_invalid_toml_fails(self):
         with self.assertRaises(ParseError):
-            self.merge("x = [", "[settings]\nx=1")
+            _ = self.merge("x = [", "[settings]\nx=1")
 
     def test_valid_unknown_nan_and_date_survive(self):
         candidate, _ = self.merge(
@@ -163,26 +193,28 @@ env_key = "EXAMPLE_PROVIDER_API_KEY"
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             helper = folder / "apply.py"
-            shutil.copyfile(ROOT / "app-settings/codex/apply.py", helper)
-            (folder / "settings.shared.toml").write_text('[settings]\nmodel="new"\n')
+            _ = shutil.copyfile(ROOT / "app-settings/codex/apply.py", helper)
+            _ = (folder / "settings.shared.toml").write_text(
+                '[settings]\nmodel="new"\n'
+            )
             runtime = folder / "runtime"
             env = dict(os.environ, HOME=str(folder), CODEX_HOME=str(runtime))
             command = [sys.executable, str(helper)]
-            subprocess.run(
+            _ = subprocess.run(
                 command + ["--dry-run"], env=env, check=True, capture_output=True
             )
             self.assertFalse(runtime.exists())
-            subprocess.run(command, env=env, check=True, capture_output=True)
+            _ = subprocess.run(command, env=env, check=True, capture_output=True)
             live = runtime / "config.toml"
             self.assertEqual(sync.parse(live.read_bytes())["model"], "new")
             before = sync.identity(live.stat())
-            subprocess.run(command, env=env, check=True, capture_output=True)
+            _ = subprocess.run(command, env=env, check=True, capture_output=True)
             self.assertEqual(before, sync.identity(live.stat()))
             self.assertFalse((runtime / "settings-sync-backups").exists())
-            (folder / "settings.shared.toml").write_text(
+            _ = (folder / "settings.shared.toml").write_text(
                 '[settings]\nmodel="changed"\n'
             )
-            subprocess.run(command, env=env, check=True, capture_output=True)
+            _ = subprocess.run(command, env=env, check=True, capture_output=True)
             self.assertEqual(sync.parse(live.read_bytes())["model"], "changed")
             backups = list((runtime / "settings-sync-backups").iterdir())
             self.assertEqual(len(backups), 1)
@@ -192,7 +224,7 @@ env_key = "EXAMPLE_PROVIDER_API_KEY"
         doc = sync.parse(
             (ROOT / "app-settings/codex/settings.shared.toml").read_bytes()
         )
-        fields = dict(sync.leaves(doc["settings"]))
+        fields = dict(sync.leaves(cast(Mapping[str, object], doc["settings"])))
         self.assertFalse(
             {
                 "mcp_servers",
@@ -213,11 +245,17 @@ env_key = "EXAMPLE_PROVIDER_API_KEY"
 
 
 class PublishTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.directory: tempfile.TemporaryDirectory[str]
+        self.target: Path
+
+    @override
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.target = Path(self.directory.name) / "config.toml"
-        self.target.write_bytes(b"# local\nx=1\n")
+        _ = self.target.write_bytes(b"# local\nx=1\n")
         self.target.chmod(0o640)
 
     def test_default_applies_pending_changes(self):
@@ -225,7 +263,7 @@ class PublishTests(unittest.TestCase):
         local = Path.home() / ".config/codex-settings/settings.local.toml"
         original_read = sync.read
 
-        def fixture(path, optional=False):
+        def fixture(path: Path, optional: bool = False) -> Snapshot:
             if path == shared:
                 return b"[settings]\nx=2\n", None
             if path == local:
@@ -247,6 +285,7 @@ class PublishTests(unittest.TestCase):
     def test_backup_exact_and_modes_preserved(self):
         snapshot = sync.read(self.target)
         backup = sync.publish(self.target, snapshot, b"x=2\n", [])
+        assert backup is not None
         self.assertEqual(backup.read_bytes(), snapshot[0])
         self.assertEqual(self.target.read_bytes(), b"x=2\n")
         self.assertEqual(stat.S_IMODE(self.target.stat().st_mode), 0o640)
@@ -255,36 +294,36 @@ class PublishTests(unittest.TestCase):
 
     def test_concurrent_change_is_not_overwritten(self):
         snapshot = sync.read(self.target)
-        self.target.write_bytes(b"x=3\n")
+        _ = self.target.write_bytes(b"x=3\n")
         with self.assertRaises(ValueError):
-            sync.publish(self.target, snapshot, b"x=2\n", [])
+            _ = sync.publish(self.target, snapshot, b"x=2\n", [])
         self.assertEqual(self.target.read_bytes(), b"x=3\n")
 
     def test_change_during_backup_is_not_overwritten(self):
         snapshot = sync.read(self.target)
         original = sync.unchanged
-        calls = []
+        calls: list[Path] = []
 
-        def race(path, prior):
+        def race(path: Path, prior: Snapshot):
             calls.append(path)
             if len(calls) == 2:
-                self.target.write_bytes(b"x=3\n")
+                _ = self.target.write_bytes(b"x=3\n")
             original(path, prior)
 
         with (
             patch.object(sync, "unchanged", side_effect=race),
             self.assertRaises(ValueError),
         ):
-            sync.publish(self.target, snapshot, b"x=2\n", [])
+            _ = sync.publish(self.target, snapshot, b"x=2\n", [])
         self.assertEqual(self.target.read_bytes(), b"x=3\n")
 
     def test_input_change_aborts(self):
         shared = self.target.parent / "shared.toml"
-        shared.write_bytes(b"x=1\n")
+        _ = shared.write_bytes(b"x=1\n")
         prior = sync.read(shared)
-        shared.write_bytes(b"x=2\n")
+        _ = shared.write_bytes(b"x=2\n")
         with self.assertRaises(ValueError):
-            sync.publish(
+            _ = sync.publish(
                 self.target, sync.read(self.target), b"x=2\n", [(shared, prior)]
             )
         self.assertEqual(self.target.read_bytes(), b"# local\nx=1\n")
@@ -293,11 +332,11 @@ class PublishTests(unittest.TestCase):
         alias = self.target.parent / "alias"
         alias.symlink_to(self.target)
         with self.assertRaises(ValueError):
-            sync.read(alias)
+            _ = sync.read(alias)
         alias.unlink()
         os.link(self.target, alias)
         with self.assertRaises(ValueError):
-            sync.read(self.target)
+            _ = sync.read(self.target)
 
     def test_new_file_private(self):
         self.target.unlink()
@@ -306,10 +345,10 @@ class PublishTests(unittest.TestCase):
 
     def test_dry_run_and_noop_do_not_write(self):
         shared = ROOT / "app-settings/codex/settings.shared.toml"
-        local = sync.Path.home() / ".config/codex-settings/settings.local.toml"
+        local = Path.home() / ".config/codex-settings/settings.local.toml"
         real_read = sync.read
 
-        def read_fixture(path, optional=False):
+        def read_fixture(path: Path, optional: bool = False) -> Snapshot:
             if path == shared:
                 return (
                     b"[settings]\nx=2\n"
@@ -334,4 +373,4 @@ class PublishTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()

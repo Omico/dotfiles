@@ -8,11 +8,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from typing_extensions import override
+
 ROOT = Path(__file__).resolve().parents[2]
 APPLY_SCRIPT = ROOT / "app-settings/apply.fish"
 
 
 class ZedTests(unittest.TestCase):
+    def __init__(self, methodName: str = "runTest") -> None:
+        super().__init__(methodName)
+        self.fish: str | None
+        self.home: Path
+        self.source: Path
+        self.shared: Path
+        self.live: Path
+
+    @override
     def setUp(self):
         self.fish = shutil.which("fish")
         if not self.fish or not shutil.which("jq") or not shutil.which("iconv"):
@@ -23,11 +34,11 @@ class ZedTests(unittest.TestCase):
         self.source = self.home / ".local/share/chezmoi/app-settings/zed"
         self.source.mkdir(parents=True)
         self.shared = self.source / "settings.shared.json"
-        self.shared.write_text('{"theme": "managed", "agent_servers": {"bad": 1}}')
-        (self.source / "settings.ignored.json").write_text('["agent_servers"]')
+        _ = self.shared.write_text('{"theme": "managed", "agent_servers": {"bad": 1}}')
+        _ = (self.source / "settings.ignored.json").write_text('["agent_servers"]')
         self.live = self.home / ".config/zed/settings.json"
         self.live.parent.mkdir(parents=True)
-        self.live.write_text(
+        _ = self.live.write_text(
             '// Local settings\n{"theme": "live", "agent_servers": {"local": 1},}'
         )
 
@@ -59,7 +70,7 @@ class ZedTests(unittest.TestCase):
         )
 
     def test_invalid_input_preserves_both_files(self):
-        self.live.write_text('{"broken":')
+        _ = self.live.write_text('{"broken":')
         shared_before = self.shared.read_bytes()
         live_before = self.live.read_bytes()
         result = self.run_apply()
@@ -69,4 +80,4 @@ class ZedTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    _ = unittest.main()
