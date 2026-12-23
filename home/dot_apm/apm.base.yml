@@ -20,7 +20,7 @@ dependencies:
     - anthropics/skills/skills/mcp-builder
     - apollographql/skills/skills/rust-best-practices
     - ast-grep/agent-skill/ast-grep/skills/ast-grep
-    - ast-grep/agent-skill/ast-grep/skills/outline
+    - ast-grep/agent-skill/ast-grep/skills/ast-grep-outline
     - cursor/plugins/pstack/skills/sharpen
     - github/awesome-copilot/skills/excalidraw-diagram-generator
     - hashicorp/agent-skills/plugins/terraform
