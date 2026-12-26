@@ -5,13 +5,15 @@ description: "Use when writing or reviewing Fish scripts, functions, or completi
 
 # Fish Shell
 
-Base layer for Fish shell development. Load the smallest reference that owns the current decision, then another when the task crosses that surface.
+For repository paths, startup conventions, and checks, read `docs/src/project-primer/fish.md` from the repository root.
 
 ## Route
 
-- **Language idioms**: read [language-idioms.md](references/language-idioms.md) for output streams, text/list handling, command substitutions, status checks, or success/failure chaining.
-- **Script structure**: read [script-structure.md](references/script-structure.md) for file roles, shebangs, startup scope, completions, function shape, arguments, variables, wrappers, or failure paths.
-- **Development workflow**: read [development-workflow.md](references/development-workflow.md) for formatting, syntax-checking, reloading, debugging, or completion checks.
-- **Startup cost**: read [startup-profiling.md](references/startup-profiling.md) for slow startup, prompt lag, `fish -c`, or a `conf.d` command that runs on every shell.
+Read the smallest relevant reference first. Load others only as needed.
 
-Add future references by decision surface. Keep detailed guidance in references, not here.
+- [Language idioms](references/language-idioms.md) — streams, lists, text, substitutions, status, and chaining.
+- [Script structure](references/script-structure.md) — file roles, shebangs, startup, completions, functions, arguments, variables, wrappers, and failures.
+- [Development workflow](references/development-workflow.md) — formatting, syntax, reloads, debugging, and completion checks.
+- [Startup cost](references/startup-profiling.md) — slow startup, prompt lag, `fish -c`, and `conf.d`.
+
+Group detailed guidance by decision in references.

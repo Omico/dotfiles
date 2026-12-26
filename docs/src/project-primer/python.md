@@ -1,10 +1,8 @@
 # Python
 
-Read before changing Python files in this repository.
-
 ## Verification
 
-After changing Python files, run these commands from the repository root and fix every reported issue before completing the task:
+After Python edits, run from the repository root and fix all failures:
 
 ```shell
 uv run --locked ruff check .

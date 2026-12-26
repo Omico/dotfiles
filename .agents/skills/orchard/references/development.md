@@ -1,94 +1,63 @@
 # Orchard Development Guide
 
-Orchard is a lightweight manager for macOS apps installed via DMG/ZIP/PKG, without Homebrew. The main script is a Fish executable that lists apps, installs them from direct URLs (or resolved at install time), and cleans the cache.
-
-Read when changing the Orchard executable, install or validation flow, cache handling, migration failures, or external dependencies. Package authors do not need this architecture reference.
-
----
-
 ## Overview
 
-- **Entrypoint**: `orchard` (Fish script on `PATH`; source path is repository-specific).
-- **Config**: `$XDG_CONFIG_HOME/orchard` (default `~/.config/orchard`). App definitions live in `apps/*.fish`.
-- **Cache**: `$XDG_CACHE_HOME/orchard` (default `~/.cache/orchard`). Downloaded archives and DMG mount points.
-- **State**: `$XDG_STATE_HOME/orchard` (default `~/.local/state/orchard`). Pending after-install callbacks survive download cache cleanup.
-- **Platform**: macOS only (uses `hdiutil`, `ditto`, `installer`, `.app` paths).
+`orchard` is a macOS-only Fish executable on PATH. Use absolute XDG paths. Unset, empty, or relative values select these defaults:
 
-Orchard accepts only absolute XDG paths for configuration, cache, and state. Unset, empty, or relative values use the defaults above.
+| Directory | Default | Contents |
+| --- | --- | --- |
+| `$XDG_CONFIG_HOME/orchard` | `~/.config/orchard` | `apps/*.fish` |
+| `$XDG_CACHE_HOME/orchard` | `~/.cache/orchard` | Archives and DMG mounts |
+| `$XDG_STATE_HOME/orchard` | `~/.local/state/orchard` | Pending callbacks surviving cache cleanup |
 
 ### Commands
 
-| Command                              | Description                                                                                                    |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `orchard list`                       | List all apps defined in `apps/*.fish` and whether each is installed (and version if available).               |
-| `orchard validate [app_id ...]`      | Validate all app definitions, or selected app IDs, without resolving download URLs or installing anything.     |
-| `orchard install <app_id> [--force]` | Download (if needed), then install the app. With `--force`, reinstall even if already installed.               |
-| `orchard migrate brew`               | Migrate outdated Homebrew casks to orchard apps where a matching app package exists; report casks without one. |
-| `orchard cleanup`                    | Remove the cache directory (downloaded archives).                                                              |
-
----
+- `orchard list` shows each app’s installation status and installed version when available.
+- `orchard validate [app_id ...]` checks selected packages or all by default.
+- `orchard install [--force] <app_id>` installs or forces reinstallation.
+- `orchard migrate brew [--plan]` identifies outdated casks with and without matching packages. Omit `--plan` to migrate matches.
+- `orchard cleanup` removes the cache directory.
 
 ## Architecture
 
 ### Script structure
 
-The script is organized in sections (see the header comment):
-
-| Section                | Purpose                                                                                                                                                                           |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Initialization         | Set `_orchard_dir`, `_orchard_apps_dir`, `_orchard_cache_dir` from `XDG_*`.                                                                                                       |
-| Public API             | `orchard_fetch_*`, `orchard_cli_*` — no leading `_`; callable from app `.fish` files. Internal helpers (e.g. `_orchard_ensure_local_bin`) are defined **below** public functions. |
-| Usage and app loading  | `_orchard_usage`, `_orchard_load_app`, `_orchard_installed`, `_orchard_version`.                                                                                                  |
-| DMG helpers            | Mount, unmount, install from mount, cache validation.                                                                                                                             |
-| Command: list          | Iterate `apps/*.fish`, load each app, print installed status and version.                                                                                                         |
-| Command: validate      | Validate app package metadata and callback presence without downloading or installing apps.                                                                                       |
-| Command: install       | Parse args, load app, resolve URL (if callback), ensure archive, install by type (dmg/zip/pkg), run after-install callback.                                                       |
-| Command: migrate       | Implement migration flows (currently: from Homebrew casks).                                                                                                                       |
-| Command: cleanup       | Delete cache dir.                                                                                                                                                                 |
-| Main entry             | Dispatch by subcommand.                                                                                                                                                           |
-
-**Convention**: Functions whose names start with `_` are internal. They must **not** be defined above any non-`_` (public) function in the same logical section, so that "public first, internal below" is clear.
+Follow the executable header for section order. Initialization sets XDG directories. [Public API](public-api.md) helpers precede loading and DMG helpers. Main dispatches to command handlers.
 
 ### App loading flow
 
-- **Dispatch**: `orchard list` or `orchard install <app_id>` loads the app via `_orchard_load_app <app_id>`.
-- **Source and validate**: `_orchard_load_app` sources `$_orchard_apps_dir/$app_id.fish` and validates required variables, ID format, ID-to-filename match, supported download type, and URL/resolver presence.
-- **Defaults**: It sets `orchard_app_bundle_name` → `$orchard_app_display_name.app` if unset; `orchard_app_bundle_path` → `/Applications/$orchard_app_bundle_name` if unset.
-- **Resolve URL (install only)**: During `orchard install`, if `orchard_resolve_download_url_callback` exists, it is run once to set `orchard_app_download_url` before download. Cache path is derived from URL hash and `orchard_app_download_type`.
+`_orchard_load_app <app_id>` sources `$_orchard_apps_dir/$app_id.fish`, checks required fields, ID syntax and filename, archive type, and URL or resolver. It applies [bundle defaults](app-package-format.md#optional-variables-fish-set-g).
 
 ### Validate flow
 
-- **Select apps**: `orchard validate` checks every `apps/*.fish`; passing app IDs checks only those packages.
-- **Source package**: Each app is sourced in a cleared per-app state so callbacks and variables do not leak between packages.
-- **Check metadata**: Validation checks required variables, `orchard_app_id` naming and filename match, supported download type, `orchard_app_download_url` or `orchard_resolve_download_url_callback`, and `orchard_app_pkg_name` usage.
-- **No network or install**: Resolve callbacks are not executed; validation only confirms that a resolver exists when the URL is dynamic.
+Clear per-app variables and callbacks before sourcing each package. Check metadata including `orchard_app_pkg_name` usage and resolver presence without running resolvers, downloading, or installing.
 
 ### Install flow (high level)
 
-- **Parse**: `install [--force] <app_id>`.
-- **Load app**: Exit if required vars missing.
-- **Skip if installed**: If already installed and not `--force`, exit.
-- **Resolve URL**: If `orchard_resolve_download_url_callback` is defined, run it to set `orchard_app_download_url`.
-- **Archive**: Validate cached, new, and resumed archives before installation. Discard invalid downloads. Mount each DMG in a unique directory and detach only the mount created for that operation.
-- **Quit running app**: If the app is running, try to quit it via `osascript`.
-- **Before-install callback**: Run `orchard_before_install_callback` if defined.
-- **Install by type**: **dmg** (mount → replace `.app` or install `.pkg` from the mounted volume → unmount), **zip** (extract → replace `.app`), **pkg** (run `installer -pkg ... -target /`).
-- **After-install callback**: Run `orchard_after_install_callback` if defined.
+1. Load the package. Stop on invalid metadata. Skip completed installs unless forced.
+2. Resolve dynamic URLs once. Derive cache paths from URL hash and archive type. Validate cached, new, and resumed archives. Discard invalid downloads. Stop on download failure before mounting or extraction.
+3. Ask running apps to quit through `osascript`. Run the optional before-install callback.
+4. Mount DMGs to copy the app or install the enclosed PKG, then unmount. Extract ZIPs for bundle replacement. Run `installer -pkg ... -target /` for PKGs.
+5. Run the optional after-install callback on success.
 
-If detaching a DMG or removing its mount directory fails, Orchard reports the path and returns a nonzero status. During validation, it keeps the archive and stops before installation. After a successful install, it still runs the setup callback and leaves the new app in place. Cleanup failure alone never triggers a Homebrew restore.
+**DMG cleanup** — Use a unique mount directory and detach only that mount. On detach or directory removal failure, report the path and return nonzero. During validation, retain the archive and stop. After installation, keep the app and run setup. Cleanup failure alone never triggers Homebrew restoration.
 
-Download failures stop installation before mounting or extraction. DMG and ZIP app replacements copy into a staging directory beside the destination before moving the existing app to a backup and promoting the new bundle. Promotion failure restores the backup; if restoration also fails, Orchard retains the backup and reports its path. Successful replacement removes the backup. This recovery covers app bundle replacement, not PKG installers or callback side effects.
+**Bundle recovery** — Stage DMG and ZIP bundles beside the destination, back up the existing app, then promote the staged bundle. Remove the backup on success. On failure, restore it. If restoration fails, retain and report the backup path. Recovery excludes PKGs and callback side effects.
 
-When an app has an after-install callback, Orchard records the `installing` phase before installing the bundle and changes it to `callback` only after installation succeeds. Callback failure retains that record and returns a nonzero status. A later ordinary `orchard install <app_id>` resumes only the pending callback when the bundle exists and the recorded phase is `callback`, without resolving or downloading another archive. An incomplete installation, including a failed forced replacement that retained the old bundle, repeats installation before running the callback. Empty records from earlier versions also repeat installation because they do not prove the installation phase completed. Successful setup removes the record; ordinary installs then skip the completed app as before. Callbacks can be retried after partial failure, so package authors must account for their own partial side effects. Failures that occurred before pending-state tracking was introduced still require `--force` to rerun setup.
+**Pending setup** — For packages with an after-install callback, record `installing` before installation and switch to `callback` only after success. Setup failure returns nonzero and retains the record. Success removes it.
+
+- Ordinary install retries only setup when the bundle exists and the phase is `callback`. Skip URL resolution and download. Account for partial callback side effects.
+- Repeat installation for incomplete or legacy empty records, even if a failed forced replacement left the old bundle.
+- Failures predating state tracking require `--force` to rerun setup.
 
 ### Homebrew migration failures
 
-`orchard migrate brew` returns the query error if `brew outdated` fails. During migration, it continues with other candidates after an uninstall or install failure, then returns a nonzero status if any candidate failed. Reporting packages without an Orchard definition does not clear that failure status. Orchard prepares and validates the archive before uninstalling each cask. If installation fails, Orchard tries to reinstall the cask through Homebrew. This may install a newer version. If only post-install setup fails, retry with `orchard install <app_id>`.
+Propagate `brew outdated` query errors. Prepare and validate each archive before uninstalling its cask. If installation fails, try reinstalling through Homebrew, possibly at a newer version. For setup-only failures, retry `orchard install <app_id>`.
 
----
+Continue after uninstall or install failures. Return nonzero if any candidate failed, even when also reporting missing packages.
 
 ## Dependencies
 
-- **Shell**: Fish.
-- **External**: `aria2c` (for archive downloads), `curl`, `jq` (for GitHub API and many resolve callbacks), `hdiutil`, `ditto`, `installer`, `unzip`, `defaults` (for Info.plist), and filesystem tools including `mktemp`, `mv`, and `rm` (for staged app replacement). `sudo` is used for writing to `/Applications` and `/usr/local/bin`.
-- **macOS**: DMG/ZIP/PKG handling and `.app` layout are macOS-specific.
+- **Downloads and APIs** — `aria2c`, `curl`, `jq`.
+- **Archives and metadata** — `hdiutil`, `ditto`, `installer`, `unzip`, `defaults`.
+- **Replacement** — `mktemp`, `mv`, `rm`, and `sudo` for writes to `/Applications` and `/usr/local/bin`.

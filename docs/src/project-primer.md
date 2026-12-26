@@ -1,16 +1,20 @@
 # Project Primer
 
-Read the smallest matching reference. Stop when it is enough. Read another only when the task crosses surfaces.
+Read the smallest matching guide first. Stop when it suffices. Follow other routes as needed. Skills live in `.agents/skills/<name>/SKILL.md`.
 
-## Routes
+## Repository content
 
-- **Python**: Before changing Python files, read [python](project-primer/python.md) and run its checks after the change.
-- **Stored text**: Read [english-only](project-primer/english-only.md) before editing non-Markdown comments, descriptions, command output, or user-facing strings.
-- **Markdown**: Read [markdown](project-primer/markdown.md) before editing `.md` files, skills, docs, or Markdown-like comments.
-- **Agent docs**: Read [agent-docs](project-primer/agent-docs.md) before editing `.agents/`, `docs/`, the docs generator, or docs CI.
-- **Fish**: Before creating or editing Fish config, functions, completions, executables, or repository Fish scripts, read [fish](project-primer/fish.md).
-- **Commands docs**: Read [commands-docs](project-primer/commands-docs.md) when adding, renaming, or removing Fish autoload commands or editing `docs/src/commands/`.
-- **Orchard**: Read [orchard](project-primer/orchard.md) before editing Orchard app packages, its executable, or its completion.
-- **APM**: Read [apm](project-primer/apm.md) before editing APM source under `home/dot_apm/` or APM Fish helpers.
-- **Application settings**: Use the `app-settings` skill before editing managed application preferences or their lifecycle scripts.
-- **Commits**: Read [git](project-primer/git.md) before preparing a commit.
+- [Python](project-primer/python.md) for Python edits and required checks.
+- [English only](project-primer/english-only.md) for stored text, including comments and messages.
+- [Markdown](project-primer/markdown.md) for Markdown, skills, docs, and Markdown-like comments.
+- [Agent docs](project-primer/agent-docs.md) for `.agents/`, `docs/`, and docs CI.
+- [Git](project-primer/git.md) before preparing commits.
+
+## Shell and applications
+
+- [Fish](project-primer/fish.md) for Fish config, functions, completions, executables, and scripts.
+- [Commands docs](project-primer/commands-docs.md) for public autoload commands, `docs/src/commands/`, and `commands.sidebar.mts`.
+- [Orchard](project-primer/orchard.md) for packages, executable, and completions.
+- [APM](project-primer/apm.md) for `home/dot_apm/` and APM Fish helpers.
+- Use `app-settings` for managed preferences and their lifecycle scripts.
+- [Chezmoi scripts](chezmoi-scripts.md) before adding, renaming, or reordering `home/run_*` scripts.

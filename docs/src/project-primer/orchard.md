@@ -1,32 +1,32 @@
 # Orchard
 
-Read this before changing Orchard, the local macOS app manager for dmg, zip, and pkg installs, in this chezmoi repository.
-
 ## Source Map
 
-- **App packages**: `home/dot_config/exact_orchard/exact_apps/<app_id>.fish`
-- **Main script**: `home/dot_local/bin/executable_orchard`
-- **Completions**: `home/dot_config/fish/completions/orchard.fish`
+Edit chezmoi sources. `chezmoi apply` installs them at these paths.
 
-These are chezmoi source paths. `chezmoi apply` maps them into `$HOME`:
-
-- `home/dot_config/exact_orchard/exact_apps/*.fish` → `~/.config/orchard/apps/*.fish`
-- `home/dot_local/bin/executable_orchard` → `~/.local/bin/orchard`
-- `home/dot_config/fish/completions/orchard.fish` → `~/.config/fish/completions/orchard.fish`
+| Component | Source | Installed path |
+| --- | --- | --- |
+| Package | `home/dot_config/exact_orchard/exact_apps/<app_id>.fish` | `~/.config/orchard/apps/<app_id>.fish` |
+| Executable | `home/dot_local/bin/executable_orchard` | `~/.local/bin/orchard` |
+| Completion | `home/dot_config/fish/completions/orchard.fish` | `~/.config/fish/completions/orchard.fish` |
 
 ## Routing
 
-- Load the Orchard app manager skill (`orchard`) for package format, new package definitions, the executable, public API, and completion rules.
-- Use the Homebrew cask migration skill (`orchard-migrate-brew`) when converting Homebrew casks or authoring a package from a cask.
+- Use `orchard` for packages, public API, executable, and completions.
+- Also use `orchard-migrate-brew` for cask conversions and cask-based packages.
 
 ## Repository Rules
 
-For cask-conversion candidate checks, run commands from the repository root and compare against `home/dot_config/exact_orchard/exact_apps/*.fish`.
+Check cask candidates against `home/dot_config/exact_orchard/exact_apps/*.fish` from the repository root.
 
 ## Verification
 
-- Run `chezmoi apply` after changing Orchard source files so the runtime paths reflect the source state.
-- For package changes, run `orchard validate <app_id>` and `orchard list`.
-- For install-surface changes, run `orchard install <app_id>` or `orchard install <app_id> --force` when practical.
-- For executable or completion changes, run the relevant `orchard` subcommand and Fish completion checks when practical.
-- If verification needs network access, sudo, or a local GUI state that was not used, say exactly what was not run.
+**Cask authoring only** — Under `orchard-migrate-brew`, finish source checks and report the pending steps below. Stop before Apply or runtime checks unless the user authorized them.
+
+**Deployment** — For other Orchard source changes, run `chezmoi apply`. For cask authoring, run only the authorized steps. After Apply, verify the installed files:
+
+- **Packages** — Run `orchard validate <app_id>` and `orchard list`.
+- **Installation changes** — When practical, run `orchard install <app_id>` with or without `--force`.
+- **Executable or completions** — When practical, test affected subcommands and Fish completions.
+
+List checks skipped for network, sudo, or GUI requirements.

@@ -1,25 +1,20 @@
 # Codex settings
 
-Read for Codex Apply or source edits.
-
 ## Ownership
 
-`app-settings/codex/settings.shared.toml` selects portable preferences under `[settings]` and optional top-level `remove`. The live target is `$CODEX_HOME/config.toml`, defaulting to `~/.codex/config.toml`. Machine overrides remain in `~/.config/codex-settings/settings.local.toml`; its `preserve` array contains exact leaf paths, including paths whose live values are absent.
+`app-settings/codex/settings.shared.toml` manages selected `[settings]` leaves and optional top-level `remove` entries in `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`).
 
-MCP, providers, credentials, project trust, and runtime state retain their existing local or APM owners. Plugin enablement preferences do not install plugins.
+Keep MCP, providers, credentials, project trust, and runtime state local or APM-managed. Plugin enablement does not install plugins.
 
 ## Source edits
 
-Edit only the portable preferences requested by the user under `[settings]`. Retain curated selections and the explicit `remove` policy. Parse TOML with native tooling.
-
-Each selected leaf overrides that live field on Apply; arrays replace as a unit. Deleting a shared assignment releases ownership and retains the live value. To delete the live field too, add its literal key-segment array to `remove`. Empty tables own no fields. Reject conflicting assignments, overlapping paths, whole-table removals, and table/scalar conflicts.
-
-`preserve` overrides both updates and removals. Verify requested ownership against that local file without importing its contents into the tracked source.
+- Change only requested leaves. Apply replaces arrays whole. Empty tables own nothing.
+- Deleting an assignment preserves its live value. To delete that value, add its literal key-segment array to `remove`. Keep unrelated removals.
+- Reject conflicting assignments, overlapping paths, whole-table removals, and table/scalar conflicts.
+- Check `preserve` in `~/.config/codex-settings/settings.local.toml`. Exact leaf paths block both updates and removals, even for absent values. Keep this machine-specific file local.
 
 ## Apply
 
-`home/run_after_90-apply-codex-settings.fish.tmpl` invokes `uv run --script` on `app-settings/codex/apply.py` during `chezmoi apply`. The existing uv wrapper installs uv on first use. Application shutdown is not required.
+`home/run_after_90-apply-codex-settings.fish.tmpl` runs `uv run --script app-settings/codex/apply.py`. The wrapper installs uv on first use. Codex can stay open.
 
-The helper backs up changed live files, checks source/live snapshots before atomic replacement, and uses a lock for other helper invocations. Its lock does not coordinate other applications. If a file changes during Apply, report the failure and run it again. Applications can later rewrite shared fields; the next Apply restores shared values.
-
-Changed live files are backed up under `$CODEX_HOME/settings-sync-backups/`; backups remain local and can contain secrets. The implementation is `app-settings/codex/apply.py`, invoked directly by the lifecycle script.
+The helper locks concurrent helper runs, backs up changed files under `$CODEX_HOME/settings-sync-backups/`, and checks source and live snapshots before atomic replacement. Backups may contain secrets. Other apps can still write. Report concurrent changes and retry failed Apply. The next Apply restores managed fields after later edits.

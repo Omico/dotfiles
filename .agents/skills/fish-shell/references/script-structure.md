@@ -1,56 +1,36 @@
 # Fish Script Structure
 
-Use this reference when deciding where Fish code belongs or shaping functions and wrappers.
-
 ## File Roles
 
-- **Interactive config**: keep broad shell setup in `config.fish`, and split focused startup snippets into `conf.d/*.fish` when supported by the surrounding workspace.
-- **Autoloaded functions**: place reusable interactive functions in `functions/<name>.fish`, with one primary public function matching the file name.
-- **Completions**: place command completions in `completions/<command>.fish` and define them with `complete -c <command> ...`.
-- **Executables**: write standalone commands as normal Fish scripts with a Fish shebang and executable permissions.
+- **Startup** — Keep broad setup in `config.fish` and focused snippets in `conf.d/*.fish` where supported.
+- **Autoload** — Put one primary public function in `functions/<name>.fish` matching its name.
+- **Completions** — Use `complete -c <command>` in `completions/<command>.fish`. Compute candidates without installs, network access, or state changes.
 
 ## Execution Scope
 
-- Use `status is-interactive` for code that should only run in interactive shells.
-- Use `status is-login` for login-shell-only setup.
-- Avoid slow, noisy, or side-effect-heavy startup code in non-interactive shells.
-- Completions should compute candidates only; avoid installs, network calls, or state-changing work.
+Guard interactive and login setup with `status is-interactive` and `status is-login` respectively. Avoid delays, noise, and side effects in non-interactive shells.
 
 ## Interpreter Boundaries
 
-- Prefer a Fish-native implementation for Fish command behavior when it remains clear and maintainable.
-- Do not embed another language's program directly in Fish through `python -c`, `node -e`, or equivalent interpreter strings, whether single-line or multiline.
-- Move cross-language implementation into a dedicated source file and let Fish invoke it through a narrow argument and stream contract.
-- Keep the Fish entry point responsible for shell concerns such as platform routing, dependency checks, and user-facing diagnostics; follow the local workspace convention for private helper placement.
+Prefer maintainable Fish. Keep other languages in dedicated files with explicit arguments and streams. Never embed programs via `python -c`, `node -e`, or similar strings. Let Fish handle platform routing, dependencies, and diagnostics.
 
 ## Shebangs
 
-- Put `#!/usr/bin/env fish` on the first line of standalone executable Fish scripts.
-- Sourced config snippets do not require a shebang by Fish itself; follow the local workspace convention when one exists.
-- Keep a blank line after the shebang when it improves readability.
+Give standalone scripts executable permissions and a first line of `#!/usr/bin/env fish`. Add a blank line for readability if useful. Follow local conventions for sourced files.
 
 ## Function Shape
 
-- Start public functions with `function name --description 'Short description'`.
-- Close functions with `end` on its own line.
-- Keep one primary public function per file when using Fish autoloaded functions.
-- Put the primary public function before private helper functions, especially `__`-prefixed helpers, so the entry point appears before implementation details.
-- Treat the body as a readable pipeline: validate inputs, prepare state, do the work, report the result.
+Put the public function before private helpers such as `__*`. Follow local helper placement rules. Use `--description` and close with a standalone `end`. Validate, prepare, execute, then report.
 
 ## Arguments and Variables
 
-- Read positional arguments from `$argv`, such as `set -l target $argv[1]`.
-- Use `set -l` for local variables to avoid leaking globals.
-- Use `set -gx` only when a value must be exported to child processes.
-- Prefer descriptive variable names; avoid single-letter names in non-trivial logic.
-- Provide sensible defaults when arguments are omitted, and make defaults clear in descriptions, usage text, or nearby comments.
-- When a public function reads global variables for configuration, add a brief comment block directly above the public function that names the variable, shows how to configure it, and explains what it changes.
+- Read `$argv` into descriptive `set -l` locals. Reserve `set -gx` for child-process exports.
+- Document sensible defaults in descriptions, usage, or comments.
+- Immediately above public functions using global configuration, document each variable, how to set it, and its effect.
 
 ## Command Lists
 
-- Build external commands with many flags as list variables, then execute the list directly.
-- Use `string join -- " " $cmd` only when printing a command for logs or diagnostics.
-- Execute `$cmd` as a list so arguments stay correctly separated.
+Execute complex commands as lists to preserve arguments. Join only for diagnostics.
 
 ```fish
 set -l cmd command-name --flag
@@ -62,12 +42,9 @@ $cmd
 
 ## Errors and Wrappers
 
-- Validate inputs early and `return 1` on failure.
-- Check required commands with `command -q`.
-- Return non-zero status codes for failures so callers can react.
-- For repeated wrapper patterns, centralize shared logic in one private helper.
-- Do not keep pass-through wrappers that only call another helper without adding validation, argument normalization, state changes, user-facing diagnostics, or a real ownership boundary; call the helper directly instead.
-- Keep public wrapper functions thin: validate or ensure prerequisites, then forward `$argv`.
+Validate early, check dependencies with `command -q`, and return nonzero on failure. Use `return 1` for invalid input.
+
+Reuse existing helpers before extracting shared logic. For missing binaries in this repository, follow `docs/src/project-primer/fish-wrappers.md` from the repository root. Keep wrappers thin and forward `$argv`. Call helpers directly unless a wrapper adds validation, normalization, state changes, diagnostics, or a distinct responsibility.
 
 ## Template
 

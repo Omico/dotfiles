@@ -1,56 +1,30 @@
 # Orchard App Package Format
 
-Each package is defined as `apps/<app_id>.fish` under the Orchard config directory (`$XDG_CONFIG_HOME/orchard`, default `~/.config/orchard`). At runtime, Orchard reads those packages for `orchard list`, `orchard validate`, and `orchard install <app_id>`.
-
-Apply this format when creating or editing app `.fish` files.
-
----
-
 ## File and naming
 
-- **Path shape**: `apps/<app_id>.fish` under the Orchard config directory (`$XDG_CONFIG_HOME/orchard`, default `~/.config/orchard`).
-- **app_id**: lowercase, may contain hyphens (e.g. `anythingllm`, `codex-app`, `chatgpt-atlas`); must match the filename prefix.
-
----
+Use lowercase IDs with optional hyphens, e.g. `codex-app`. Save `apps/<app_id>.fish` under `$XDG_CONFIG_HOME/orchard` (default `~/.config/orchard`).
 
 ## Required variables (Fish set -g)
 
-| Variable                    | Description                                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `orchard_app_id`            | Same as filename, e.g. `anythingllm`                                                                                     |
-| `orchard_app_display_name`  | Display name, may contain spaces, e.g. `"AnythingLLM"`, `"ChatGPT Atlas"`                                                |
-| `orchard_app_download_url`  | Direct download URL (dmg/zip/pkg), in double quotes. Can be empty if `orchard_resolve_download_url_callback` is defined. |
-| `orchard_app_download_type` | `dmg`, `zip`, or `pkg`                                                                                                   |
-
----
+- `orchard_app_id` matches the filename without `.fish`.
+- `orchard_app_display_name` may contain spaces.
+- `orchard_app_download_type` is `dmg`, `zip`, or `pkg`.
+- `orchard_app_download_url` is a double-quoted direct archive URL or a 302 redirect. With a resolver, leave the initial URL empty. Otherwise a URL is required.
 
 ## Optional variables (Fish set -g)
 
-| Variable                  | Description                                                                                                             |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `orchard_app_bundle_name` | `.app` name inside the dmg/zip (default: `orchard_app_display_name.app`). Set when the volume uses a different name.    |
-| `orchard_app_bundle_path` | Install path of the `.app` (default: `/Applications/$orchard_app_bundle_name`). Set to install to a different path.     |
-| `orchard_app_pkg_name`    | `.pkg` name inside a downloaded DMG. Set when the DMG contains an installer package instead of a directly copyable app. |
-
----
+- `orchard_app_bundle_name` defaults to `$orchard_app_display_name.app`. Override for different archive names.
+- `orchard_app_bundle_path` defaults to `/Applications/$orchard_app_bundle_name`.
+- Set `orchard_app_pkg_name` to the installer filename for a DMG containing a PKG instead of a copyable app.
 
 ## Optional callbacks (no arguments)
 
-All callback names use the `_callback` suffix. Lifecycle: `orchard_<phase>_install_callback` (`before`, `after`). Resolve: `orchard_resolve_<what>_callback`.
+- `orchard_before_install_callback` runs after archive preparation. Return nonzero to stop installation.
+- `orchard_after_install_callback` runs after successful installation. Account for retries after partial setup. See [CLI helpers](public-api.md#cli-in-path-post-install).
+- `orchard_resolve_installed_version_callback` prints the version for `orchard list`. Otherwise Orchard reads `CFBundleShortVersionString` from `Info.plist`.
+- `orchard_resolve_download_url_callback` runs once per archive preparation for installation or migration, before download. Set `orchard_app_download_url` and return 0. On failure, report to stderr, leave no invalid URL, and return 1.
 
-| Callback                                     | Description                                                                                                                                   |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `orchard_before_install_callback`            | Runs after archive preparation and before installation. Return a nonzero status to stop installation.                                         |
-| `orchard_after_install_callback`             | Invoked once after a successful `orchard install <app_id>`. Use for post-install steps (e.g. open app, symlink to PATH).                      |
-| `orchard_resolve_download_url_callback`      | Called once during `orchard install` (before download). Must set `orchard_app_download_url`. Leave URL empty in the app file when using this. |
-| `orchard_resolve_installed_version_callback` | Used by `orchard list` to show the installed version. Must echo the version string. Else read from Info.plist.                                |
-
-- **URL resolver success**: Set `orchard_app_download_url` and return 0. Helpers may print a URL to stdout.
-- Without an installed-version callback, read `CFBundleShortVersionString` from the app's `Info.plist`.
-- **URL resolver failure**: Write an error to stderr and return 1; leave no partial or invalid URL.
-- Prefer `orchard_fetch_github_release_asset_url` for GitHub assets; use `orchard_fetch_github_api` with jq or curl with parsing for custom APIs and HTML.
-
-Define in the app's `.fish` file as needed:
+Use Fish and CLI tools only in packages. Never embed or invoke other scripting languages. Prefer [GitHub helpers](public-api.md#fetching-urls) for release assets. Parse custom API responses with `jq` or HTML from `curl -sL` with `string match -r`.
 
 ```fish
 function orchard_before_install_callback
@@ -62,8 +36,6 @@ function orchard_after_install_callback
 end
 ```
 
----
-
 ## Template
 
 ```fish
@@ -73,43 +45,29 @@ set -g orchard_app_download_url "<direct URL>"
 set -g orchard_app_download_type dmg
 ```
 
----
-
 ## Reference: Homebrew Cask
 
-When creating a new orchard package, use **`brew info --cask <cask_name>`** as a reference. It shows homepage, version, and (when the cask is installed or cached) the artifact URL and .app name, which you can map to `orchard_app_display_name`, `orchard_app_download_url`, `orchard_app_download_type`, and `orchard_app_bundle_name` as needed. This section is intended for humans authoring packages on their local machines and assumes you can run `brew` locally.
-
----
+Use `brew info --cask <cask_name>` for homepage and version. When available, map artifact URL, format, display name, and bundle name to the fields above.
 
 ## Finding casks to convert to orchard
 
-Only consider casks with **`auto_updates true`** (typical for GUI apps that ship their own updater). Use **`brew outdated --cask --greedy-auto-updates`** to list installed such casks, then exclude those that already have an Orchard package in the runtime apps directory.
-
-**Bash:**
+Run this Bash snippet from the repository root. Check source packages to include new definitions before `chezmoi apply`. Use `orchard migrate brew --plan` to inspect deployed packages instead.
 
 ```bash
-# Installed casks that are outdated with --greedy-auto-updates (i.e. have auto_updates true)
-# and have no corresponding apps/*.fish yet
-ORCHARD_APPS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/orchard/apps"
-
-comm -23 \
-  <(brew outdated --cask -q --greedy-auto-updates 2>/dev/null | sort) \
-  <(for f in "$ORCHARD_APPS_DIR"/*.fish; do [ -f "$f" ] && basename "$f" .fish; done | sort)
+(
+  apps=home/dot_config/exact_orchard/exact_apps
+  [[ -d "$apps" ]] || { echo "Missing source directory: $apps" >&2; exit 1; }
+  outdated=$(brew outdated --cask -q --greedy-auto-updates) || exit $?
+  while IFS= read -r cask; do
+    if [[ -n "$cask" && ! -f "$apps/$cask.fish" ]]; then
+      printf '%s\n' "$cask"
+    fi
+  done <<< "$outdated" | sort
+)
 ```
 
-For each candidate, run **`brew info --cask <cask_name>`** to confirm it uses a direct dmg/zip/pkg URL (or a redirect), then create `apps/<cask_name>.fish` using the mapping in "Reference: Homebrew Cask" above.
-
----
+Confirm `auto_updates true` and a supported archive URL before creating `home/dot_config/exact_orchard/exact_apps/<cask_name>.fish`.
 
 ## Notes
 
-- **URL**: Must be a direct dmg/zip/pkg link (or a page that 302-redirects to the file).
-- **DMG with PKG**: Set `orchard_app_pkg_name` to the installer name when the mounted DMG contains a `.pkg` instead of a directly copyable `.app`.
-- **Resolve from HTML (no API)**: Use `curl -sL <page_url>` then parse with Fish `string match -r` to extract the download link, e.g. `set -l url (echo "$html" | string match -r 'href="(https://[^"]+\.dmg)"')[2]`; set `orchard_app_download_url` and `return 0` on success.
-- **Resolve callbacks implementation**: Implement `orchard_resolve_download_url_callback` (and other resolve callbacks) purely in Fish, calling external CLI tools like `curl`, `jq`, or `string` as needed. Do not embed or invoke additional scripting languages (e.g. Python, Ruby, Node) from app packages.
-- **Set by Orchard (do not set in the app file unless overriding):**
-  - When loading an app: `orchard_app_bundle_path` defaults to `/Applications/$orchard_app_bundle_name` if unset.
-  - During `orchard install` only: `_orchard_app_download_url_hash` and `_orchard_app_archive_cache_path` (after `orchard_resolve_download_url_callback` if defined).
-- Never set `_orchard_*` internal variables in app packages.
-- **Resolve callback**: Runs only during `orchard install`, not during `orchard list`.
-- After adding or editing, run the repository-specific sync step so `orchard list` sees the app; validate with `orchard validate <app_id>` and optionally install with `orchard install <app_id>`.
+Never set `_orchard_*` variables. Install computes `_orchard_app_download_url_hash` and `_orchard_app_archive_cache_path` after URL resolution.

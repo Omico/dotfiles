@@ -5,22 +5,18 @@ description: "Use for Orchard package authoring, public API, executable behavior
 
 # Orchard
 
-Orchard is a lightweight manager for macOS apps installed via dmg, zip, or pkg archives without Homebrew. This skill owns the reusable package format, public API, and maintainer workflow.
-
-Project-specific source paths, sync steps, and verification commands belong in `docs/src/project-primer/orchard.md`. Read that file before changing local files, then use this skill for the Orchard domain rules.
+Orchard installs macOS apps from DMG, ZIP, or PKG archives without Homebrew. Before editing, read `docs/src/project-primer/orchard.md` from the repository root for source paths, sync, and verification.
 
 ## Select the references
 
-- **Any source change**: Read [development-guidelines.md](references/development-guidelines.md) for the applicable package, executable, or completion standards and completion checklist.
-- **Package fields, callbacks, or cask field mapping**: Read [app-package-format.md](references/app-package-format.md) for the contract, minimal template, candidate discovery, and cask mapping. Candidate discovery only considers casks with `auto_updates true`.
-- **GitHub URL helpers or CLI integration callbacks**: Read [public-api.md](references/public-api.md) for `orchard_fetch_*`, `orchard_cli_wrapper`, and `orchard_cli_symlink`.
-- **Package examples**: Read [package-examples.md](references/package-examples.md) when a fixed URL, redirect, bundle override, DMG installer, or custom API example is needed.
-- **Executable or completion changes**: Read [development.md](references/development.md) for command behavior, architecture, install and validation flows, recovery, and dependencies.
+Read only the references needed for the task.
 
-Load only the references needed for the current task.
+- **All edits** — [Development guidelines](references/development-guidelines.md).
+- **Fields, callbacks, templates, and cask mapping** — [Package format](references/app-package-format.md). Only consider casks with `auto_updates true` during candidate discovery.
+- **GitHub and CLI helpers** — [Public API](references/public-api.md) covers `orchard_fetch_*`, `orchard_cli_wrapper`, and `orchard_cli_symlink`.
+- **URLs, redirects, bundles, DMG installers, and custom APIs** — [Package examples](references/package-examples.md).
+- **Executable and completions** — [Development](references/development.md) covers architecture, commands, installation, validation, recovery, and dependencies.
 
 ## Checklist before finishing
 
-- [ ] Use `docs/src/project-primer/orchard.md` for source paths, local sync steps, and required verification commands.
-- [ ] For app packages, complete [Before committing app package changes](references/development-guidelines.md#before-committing-app-package-changes).
-- [ ] For executable or public API changes, complete [Before committing changes to the Orchard executable](references/development-guidelines.md#before-committing-changes-to-the-orchard-executable).
+Follow the primer's sync and verification steps. Complete the applicable [package checklist](references/development-guidelines.md#before-committing-app-package-changes) or [executable and public API checklist](references/development-guidelines.md#before-committing-changes-to-the-orchard-executable).
