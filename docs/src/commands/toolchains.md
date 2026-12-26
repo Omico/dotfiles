@@ -70,6 +70,12 @@ Walk up from the current directory for an executable `gradlew`, stopping at a `.
 
 `mise activate` uses an existing executable on `PATH` when available. Otherwise the wrapper ensures `~/.local/bin/mise` exists (official install script on first use), then forwards arguments to mise. First install also activates mise in the current session. Later shells activate from `conf.d/20-mise.fish` when `mise` is on `PATH`. Global `auto_update` is tracked in `~/.config/mise/config.toml`.
 
+## `pi`
+
+**Platforms:** Unix (`linux`, `darwin`, `wsl`)
+
+Run `~/.local/bin/pi` and forward all arguments. If the executable is missing, install Pi with the official installer on first use.
+
 ## `pnpm`
 
 **Platforms:** Unix (`linux`, `darwin`, `wsl`)

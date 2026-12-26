@@ -36,7 +36,7 @@ Start at the band's lowest number. Splitting a script preserves its priority: in
 - **Frequency:** Recurring scripts run on each matching application; `once` runs content without a successful record; `onchange` runs new or changed rendered content. Renaming alone does not rerun successful `once` content, nor does reverting to previously successful content. See [chezmoi script behavior](https://www.chezmoi.io/user-guide/use-scripts-to-perform-actions/).
 - **Recovery:** Scripts must tolerate retries and repeated execution. Consumers check required state even when prerequisite scripts are skipped.
 - **Default shell:** The setup script reads the account's login shell with `dscl` on macOS or `getent` on Linux. It registers Fish in `/etc/shells` when missing and calls `chsh` only when the account uses another shell. Account lookup and shell registry failures stop setup so chezmoi can retry.
-- **Updates:** Homebrew, Node.js, pnpm, Python, Rust, APT, Snap, and 7-Zip Zstandard updates return a nonzero status when an update step fails, so `chezmoi update` reports the failure. Node.js, pnpm, and Snap updates are skipped when their tools are absent.
+- **Updates:** Homebrew, Node.js, Pi, pnpm, Python, Rust, APT, Snap, and 7-Zip Zstandard updates return a nonzero status when an update step fails, so `chezmoi update` reports the failure. Node.js, Pi, pnpm, and Snap updates are skipped when their tools are absent.
 - **sccache:** On macOS, `run_after_91-apply-sccache.fish.tmpl` runs after Rust maintenance at priority 90 so it can bootstrap the per-user LaunchAgent when a graphical session is available. A loaded job stays in place only when its program arguments, stderr path, and environment match the applied plist. A mismatch boots that job out and bootstraps it again. A missing graphical session waits for the next login. Bootout and bootstrap failures return their status.
 - **Templates:** Empty or whitespace-only output skips execution. Templates are evaluated before scripts run; check state created during the same apply at runtime. Include inputs that should trigger `onchange` in rendered content.
 
@@ -47,6 +47,8 @@ Start at the band's lowest number. Splitting a script preserves its priority: in
 The macOS bootstrap installs fnm. Node.js LTS installation and upgrades run during `chezmoi update`. Ubuntu Noble configures third-party APT sources before the package batch. Separate `run_once_after_30-ubuntu-noble-*.fish.tmpl` scripts install applications distributed outside APT, skip existing executables, and propagate failures.
 
 `run_onchange_after_30-python.fish.tmpl` installs uv-managed Python 3.11 and 3.13 on macOS and Linux, sets 3.13 as the default interpreter, and installs The Fuck through `uv tool install`. On macOS, it also installs YubiKey Manager with uv-managed Python 3.13. Each failed step stops the script; successful steps can be retried. Project test dependencies remain in `pyproject.toml` and `uv.lock`.
+
+During `chezmoi update`, `run_after_90-update-pi.fish` runs `pi update --all` through the Fish wrapper only when `pi` is on `PATH`.
 
 During `chezmoi update`, `run_after_90-update-pnpm.fish` skips pnpm if no executable is on `PATH`. Otherwise it runs `pnpm self-update` from `/` to preserve project version declarations. A failure stops the update.
 

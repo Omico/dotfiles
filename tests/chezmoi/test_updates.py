@@ -37,6 +37,7 @@ class UpdateTests(unittest.TestCase):
             for command in (
                 "brew",
                 "mas",
+                "pi",
                 "pnpm",
                 "fnm",
                 "rustup",
@@ -46,9 +47,12 @@ class UpdateTests(unittest.TestCase):
                 "sudo",
                 "uv",
             ):
-                if command in missing:
+                if command in missing and command != "pi":
                     continue
                 binary = binaries / command
+                if command == "pi":
+                    binary = root / ".local/bin/pi"
+                    binary.parent.mkdir(parents=True)
                 if bootstrap_rust and command == "rustc":
                     binary = root / "rustc-stub"
                 _ = binary.write_text(
@@ -76,6 +80,16 @@ class UpdateTests(unittest.TestCase):
                     {"chezmoi": {"os": platform, "osRelease": {"id": "ubuntu"}}},
                 )
             prelude = ""
+            if name == "run_after_90-update-pi.fish":
+                if "pi" not in missing:
+                    other_pi = binaries / "pi"
+                    other_pi.write_text("#!/bin/sh\nexit 9\n")
+                    other_pi.chmod(0o755)
+                fish = ROOT / "home/dot_config/fish"
+                prelude = (
+                    f"source {shlex.quote(str(fish / 'exact_conf.d/00-core-functions.fish'))}\n"
+                    + f"source {shlex.quote(str(fish / 'exact_functions/pi.fish'))}\n"
+                )
             if "homebrew" in name:
                 prelude = (
                     "source "
@@ -193,6 +207,7 @@ end
                     "7zip-zstd",
                     "homebrew",
                     "node",
+                    "pi",
                     "pnpm",
                     "python",
                     "rust",
@@ -304,6 +319,15 @@ end
             "run_after_90-update-rust.fish.tmpl", missing=("rustc",)
         )
         self.assertEqual(result.returncode, 1, result.stderr)
+
+    def test_pi_requires_path_lookup_then_updates_through_wrapper(self):
+        script = "run_after_90-update-pi.fish"
+        result, calls = self.run_update(script, missing=("pi",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, [])
+        result, calls = self.run_update(script, "pi update --all")
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(calls, ["pi update --all"])
 
     def test_node_and_snap_propagate_failure_and_skip_absent_tools(self):
         for name, step, tool in (
