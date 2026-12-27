@@ -1,3 +1,5 @@
+"""Merge and publish selected Codex preferences."""
+
 import importlib.util
 import os
 import shutil
@@ -51,6 +53,13 @@ assert isinstance(module, Settings)
 sync = module
 
 
+def lookup(table: Mapping[str, object], path: Field) -> object:
+    current: object = table
+    for key in path:
+        current = cast(Mapping[str, object], current)[key]
+    return current
+
+
 class MergeTests(unittest.TestCase):
     def merge(self, live: str, shared: str, local: str = ""):
         return sync.plan(
@@ -59,20 +68,43 @@ class MergeTests(unittest.TestCase):
             sync.parse(local.encode()),
         )
 
-    def test_nested_updates_in_inline_and_dotted_tables(self):
-        shared = """[settings.desktop]
+    def test_leaf_updates_replace_selected_values(self):
+        cases = (
+            ("x=true\n", "x=1\n", {"x": 1}, [("x",)]),
+            ('x=["a","b"]\n', 'x=["c"]\n', {"x": ["c"]}, [("x",)]),
+            (
+                "[desktop]\nsize=10\nkeep=true\n",
+                "[desktop]\nsize=16\n",
+                {"desktop": {"size": 16, "keep": True}},
+                [("desktop", "size")],
+            ),
+            ('model="old"\n', 'model="new"\n', {"model": "new"}, [("model",)]),
+        )
+        for live, shared, expected, changed_paths in cases:
+            with self.subTest(shared=shared):
+                candidate, changed = self.merge(live, shared)
+                self.assertEqual(sync.parse(candidate).unwrap(), expected)
+                self.assertEqual(changed, changed_paths)
+                self.assertEqual(
+                    self.merge(candidate.decode(), shared), (candidate, [])
+                )
+
+    def test_live_table_shapes_keep_comments_and_siblings(self):
+        shared = """[desktop]
 codeFontSize = 16
-[settings.desktop.theme.colors]
+[desktop.theme.colors]
 accent = "blue"
 """
-        for live in (
-            "desktop = { codeFontSize = 14, local = true } # keep",
-            "desktop.codeFontSize = 14 # keep\ndesktop.local = true",
-            "desktop.codeFontSize = 14 # keep\nother = 1\ndesktop.local = true",
-        ):
+        lives = (
+            "desktop = { codeFontSize = 14, local = true } # keep\nmodel = 42\n",
+            "desktop.codeFontSize = 14 # keep\ndesktop.local = true\nmodel = 42\n",
+            "desktop.codeFontSize = 14 # keep\nother = 1\ndesktop.local = true\nmodel = 42\n",
+            'desktop.a = 14 # keep\nmodel = "local"\ndesktop.b = 15',
+        )
+        for live in lives:
             with self.subTest(live=live):
-                candidate, _ = self.merge(live + "\nmodel = 42\n", shared)
-                expected = sync.parse((live + "\nmodel = 42\n").encode()).unwrap()
+                candidate, _ = self.merge(live, shared)
+                expected = sync.parse(live.encode()).unwrap()
                 expected["desktop"]["codeFontSize"] = 16
                 expected["desktop"]["theme"] = {"colors": {"accent": "blue"}}
                 self.assertEqual(sync.parse(candidate).unwrap(), expected)
@@ -81,10 +113,9 @@ accent = "blue"
                     self.merge(candidate.decode(), shared), (candidate, [])
                 )
 
-    def test_interleaved_dotted_keys_without_final_newline(self):
+    def test_new_tables_merge_into_interleaved_dotted_keys(self):
         live = 'desktop.a = 14 # keep\nmodel = "local"\ndesktop.b = 15'
-        shared = "[settings]\nz = 1\n[settings.plugins.demo]\nenabled = true\n"
-        candidate, _ = self.merge(live, shared)
+        candidate, _ = self.merge(live, "z = 1\n[plugins.demo]\nenabled = true\n")
         self.assertIn(b"# keep", candidate)
         self.assertEqual(
             sync.parse(candidate).unwrap(),
@@ -95,9 +126,8 @@ accent = "blue"
                 "plugins": {"demo": {"enabled": True}},
             },
         )
-        self.assertEqual(self.merge(candidate.decode(), shared), (candidate, []))
 
-    def test_leaf_update_keeps_runtime_state_and_comments(self):
+    def test_unselected_runtime_state_stays_local(self):
         live = """# Keep this header
 model = "old" # Model comment
 unknown = 17
@@ -106,16 +136,19 @@ codeFontSize = 12
 future = "keep"
 [desktop."open-in-target-preferences".perPath]
 "/example/project" = "example-editor"
-[mcp_servers.example_server]
-enabled = false
+[marketplaces.local-only]
+source = "keep-marketplace"
+[mcp_servers.local-only]
 url = "http://127.0.0.1:1234/stream"
+[plugins."local-only@local"]
+enabled = false
 [hooks.state.example_hook]
 trusted_hash = "sha256:example"
 [model_providers.example_provider]
 env_key = "EXAMPLE_PROVIDER_API_KEY"
 """
         candidate, changed = self.merge(
-            live, '[settings]\nmodel = "new"\n[settings.desktop]\ncodeFontSize = 16\n'
+            live, 'model = "new"\n[desktop]\ncodeFontSize = 16\n'
         )
         expected = sync.parse(live.encode())
         expected["model"] = "new"
@@ -125,161 +158,220 @@ env_key = "EXAMPLE_PROVIDER_API_KEY"
         self.assertIn(b"# Model comment", candidate)
         self.assertEqual(set(changed), {("model",), ("desktop", "codeFontSize")})
 
-    def test_release_does_not_delete(self):
-        candidate, changed = self.merge('model = "local"\n', "remove = []\n")
-        self.assertEqual(sync.parse(candidate)["model"], "local")
-        self.assertEqual(changed, [])
-
-    def test_release_last_field_keeps_empty_shared_table(self):
-        candidate, changed = self.merge("[desktop]\nsize=12\n", "[settings.desktop]\n")
-        self.assertEqual(sync.parse(candidate), {"desktop": {"size": 12}})
-        self.assertEqual(changed, [])
-
-    def test_remove_last_field_with_empty_shared_table(self):
-        shared = 'remove=[["plugins","a@b","enabled"]]\n[settings.plugins."a@b"]\n'
-        live = '[plugins."a@b"]\nenabled=true\nunknown="local"\n'
-        candidate, changed = self.merge(live, shared)
-        self.assertEqual(sync.parse(candidate)["plugins"]["a@b"], {"unknown": "local"})
-        self.assertEqual(changed, [("plugins", "a@b", "enabled")])
-        self.assertEqual(self.merge(candidate.decode(), shared), (candidate, []))
-        kept, changes = self.merge(
-            live, shared, 'preserve=[["plugins","a@b","enabled"]]'
+    def test_selected_tables_keep_unselected_entries_and_siblings(self):
+        cases = (
+            (
+                """[marketplaces.local-only]
+source = "keep"
+[marketplaces.sample]
+source = "old"
+ref = "dev"
+last_revision = "abc"
+extra = "keep"
+""",
+                """[marketplaces.sample]
+source = "new"
+ref = "main"
+""",
+                {
+                    "marketplaces": {
+                        "local-only": {"source": "keep"},
+                        "sample": {
+                            "source": "new",
+                            "ref": "main",
+                            "last_revision": "abc",
+                            "extra": "keep",
+                        },
+                    }
+                },
+                {
+                    ("marketplaces", "sample", "source"),
+                    ("marketplaces", "sample", "ref"),
+                },
+            ),
+            (
+                """[mcp_servers.local-only]
+url = "keep"
+[mcp_servers.sample]
+args = ["old"]
+command = "tool"
+startup_timeout_sec = 30
+""",
+                """[mcp_servers.sample]
+args = ["pkg"]
+command = "tool"
+""",
+                {
+                    "mcp_servers": {
+                        "local-only": {"url": "keep"},
+                        "sample": {
+                            "args": ["pkg"],
+                            "command": "tool",
+                            "startup_timeout_sec": 30,
+                        },
+                    }
+                },
+                {("mcp_servers", "sample", "args")},
+            ),
+            (
+                """[plugins."local-only@local"]
+enabled = true
+[plugins."sample@sample"]
+enabled = false
+state = "local"
+[plugins."a.b@c"]
+enabled = false
+note = "keep"
+""",
+                """[plugins."sample@sample"]
+enabled = true
+[plugins."a.b@c"]
+enabled = true
+""",
+                {
+                    "plugins": {
+                        "local-only@local": {"enabled": True},
+                        "sample@sample": {"enabled": True, "state": "local"},
+                        "a.b@c": {"enabled": True, "note": "keep"},
+                    }
+                },
+                {
+                    ("plugins", "sample@sample", "enabled"),
+                    ("plugins", "a.b@c", "enabled"),
+                },
+            ),
         )
-        self.assertEqual(sync.parse(kept), sync.parse(live.encode()))
-        self.assertEqual(changes, [])
+        for live, shared, expected, changed_paths in cases:
+            with self.subTest(shared=shared):
+                candidate, changed = self.merge(live, shared)
+                self.assertEqual(sync.parse(candidate).unwrap(), expected)
+                self.assertEqual(set(changed), changed_paths)
 
-    def test_empty_shared_tables_do_not_create_live_tables(self):
-        candidate, changed = self.merge(
-            'model="local"\n', '[settings.desktop]\n[settings.plugins."a@b"]\n'
+    def test_release_and_empty_tables_keep_live_values(self):
+        cases = (
+            ('model = "local"\n', "", {"model": "local"}),
+            ("[desktop]\nsize=12\n", "[desktop]\n", {"desktop": {"size": 12}}),
+            (
+                '[plugins."sample@sample"]\nenabled=true\nunknown="local"\n',
+                '[plugins."sample@sample"]\n',
+                {"plugins": {"sample@sample": {"enabled": True, "unknown": "local"}}},
+            ),
+            (
+                '[marketplaces.sample]\nref="dev"\nsource="keep"\n',
+                '[marketplaces.sample]\nsource="keep"\n',
+                {"marketplaces": {"sample": {"ref": "dev", "source": "keep"}}},
+            ),
+            (
+                'model="local"\n',
+                '[desktop]\n[plugins."sample@sample"]\n',
+                {"model": "local"},
+            ),
         )
-        self.assertEqual(sync.parse(candidate), {"model": "local"})
-        self.assertEqual(changed, [])
+        for live, shared, expected in cases:
+            with self.subTest(shared=shared):
+                candidate, changed = self.merge(live, shared)
+                self.assertEqual(sync.parse(candidate), expected)
+                self.assertEqual(changed, [])
+                self.assertEqual(
+                    self.merge(candidate.decode(), shared), (candidate, [])
+                )
 
-    def test_explicit_removal_and_idempotence(self):
-        shared = 'remove = [["desktop", "size"]]\n[settings]\nmodel="new"\n'
-        candidate, _ = self.merge("[desktop]\nsize=12\nunknown=true\n", shared)
-        self.assertEqual(sync.parse(candidate)["desktop"], {"unknown": True})
-        second, changed = self.merge(candidate.decode(), shared)
-        self.assertEqual(candidate, second)
-        self.assertEqual(changed, [])
-
-    def test_local_preserve_wins_over_set_and_delete_and_absence(self):
-        candidate, changed = self.merge(
-            'model="local"\nsize=12\n',
-            'remove=[["size"]]\n[settings]\nmodel="shared"\nnew=1\n',
-            'preserve=[["model"],["size"],["new"]]\n',
+    def test_preserve_keeps_live_values_and_absence(self):
+        cases = (
+            (
+                'model="local"\nsize=12\n',
+                'model="shared"\nnew=1\n',
+                'preserve=[["model"],["new"]]\n',
+                {"model": "local", "size": 12},
+            ),
+            (
+                '[plugins."a.b@c"]\nenabled=false\nstate="local"\n',
+                '[plugins."a.b@c"]\nenabled=true\n',
+                'preserve=[["plugins","a.b@c","enabled"]]\n',
+                {"plugins": {"a.b@c": {"enabled": False, "state": "local"}}},
+            ),
         )
-        self.assertEqual(sync.parse(candidate), {"model": "local", "size": 12})
-        self.assertEqual(changed, [])
+        for live, shared, local, expected in cases:
+            with self.subTest(local=local):
+                candidate, changed = self.merge(live, shared, local)
+                self.assertEqual(sync.parse(candidate), expected)
+                self.assertEqual(changed, [])
 
-    def test_app_rewrite_is_restored(self):
-        candidate, changed = self.merge(
-            "[desktop]\nsize=10\n", "[settings.desktop]\nsize=16\n"
+    def test_invalid_sources_fail(self):
+        cases = (
+            ("x=1", "x=2\n", "perserve=[]", ValueError),
+            ("x=1", "x=2\n", "remove=[]", ValueError),
+            ("x=1", "remove=[]\nx=2", "", ValueError),
+            ("x=1", 'remove=[["x"]]\nx=2', "", ValueError),
+            ("", "[settings]\nx=2\n", "", ValueError),
+            ("", "preserve=[]\n", "", ValueError),
+            ("x=1", "x=2\n", 'preserve=["x"]', ValueError),
+            ("x=1", "x=2\n", "preserve=[[]]", ValueError),
+            ("x=1", "x=2\n", 'preserve=[["x",""]]', ValueError),
+            ("x=1", "[x]\ny=2", "", ValueError),
+            ("[x]\ny=1", "x=2", "", ValueError),
+            ("x = [", "x=1", "", ParseError),
         )
-        self.assertEqual(sync.parse(candidate)["desktop"]["size"], 16)
-        self.assertEqual(changed, [("desktop", "size")])
-
-    def test_literal_dotted_plugin_and_unknown_sibling(self):
-        candidate, _ = self.merge(
-            '[plugins."a.b@c"]\nenabled=false\nstate="local"\n',
-            '[settings.plugins."a.b@c"]\nenabled=true\n',
-        )
-        self.assertEqual(
-            sync.parse(candidate)["plugins"]["a.b@c"],
-            {"enabled": True, "state": "local"},
-        )
-
-    def test_bool_and_integer_are_not_equal_preferences(self):
-        candidate, changed = self.merge("x=true\n", "[settings]\nx=1\n")
-        self.assertEqual(changed, [("x",)])
-        self.assertIsInstance(cast(object, sync.parse(candidate)["x"]), int)
-
-    def test_arrays_replace_as_a_unit(self):
-        candidate, _ = self.merge('x=["a","b"]\n', '[settings]\nx=["c"]\n')
-        self.assertEqual(sync.parse(candidate)["x"], ["c"])
-
-    def test_invalid_controls_conflicts_and_table_deletion_fail(self):
-        cases = [
-            ("x=1", "[settings]\nx=2\n", "perserve=[]"),
-            ("x=1", 'remove=[["x"]]\n[settings]\nx=2', ""),
-            ("[x]\ny=1", 'remove=[["x"]]', ""),
-            ("x=1", "[settings.x]\ny=2", ""),
-            ("[x]\ny=1", "[settings]\nx=2", ""),
-            ("", 'remove=[["x"],["x","y"]]', ""),
-            ("", 'remove=["x"]', ""),
-            ("", "unknown=true", ""),
-        ]
-        for live, shared, local in cases:
-            with (
-                self.subTest(shared=shared, local=local),
-                self.assertRaises(ValueError),
-            ):
+        for live, shared, local, error in cases:
+            with self.subTest(shared=shared, local=local), self.assertRaises(error):
                 _ = self.merge(live, shared, local)
 
-    def test_invalid_toml_fails(self):
-        with self.assertRaises(ParseError):
-            _ = self.merge("x = [", "[settings]\nx=1")
-
-    def test_valid_unknown_nan_and_date_survive(self):
+    def test_unknown_toml_values_survive(self):
         candidate, _ = self.merge(
-            "unknown=nan\ndate=1979-05-27T07:32:00Z\n", '[settings]\nmodel="new"'
+            "unknown=nan\ndate=1979-05-27T07:32:00Z\n", 'model="new"'
         )
         self.assertIn(b"unknown=nan", candidate)
         self.assertIn(b"date=1979-05-27T07:32:00Z", candidate)
 
-    def test_cli_writes_isolated_home_then_is_noop(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            folder = Path(temporary)
-            helper = folder / "apply.py"
-            _ = shutil.copyfile(ROOT / "app-settings/codex/apply.py", helper)
-            _ = (folder / "settings.shared.toml").write_text(
-                '[settings]\nmodel="new"\n'
-            )
-            runtime = folder / "runtime"
-            env = dict(os.environ, HOME=str(folder), CODEX_HOME=str(runtime))
-            command = [sys.executable, str(helper)]
-            _ = subprocess.run(
-                command + ["--dry-run"], env=env, check=True, capture_output=True
-            )
-            self.assertFalse(runtime.exists())
-            _ = subprocess.run(command, env=env, check=True, capture_output=True)
-            live = runtime / "config.toml"
-            self.assertEqual(sync.parse(live.read_bytes())["model"], "new")
-            before = sync.identity(live.stat())
-            _ = subprocess.run(command, env=env, check=True, capture_output=True)
-            self.assertEqual(before, sync.identity(live.stat()))
-            self.assertFalse((runtime / "settings-sync-backups").exists())
-            _ = (folder / "settings.shared.toml").write_text(
-                '[settings]\nmodel="changed"\n'
-            )
-            _ = subprocess.run(command, env=env, check=True, capture_output=True)
-            self.assertEqual(sync.parse(live.read_bytes())["model"], "changed")
-            backups = list((runtime / "settings-sync-backups").iterdir())
-            self.assertEqual(len(backups), 1)
-            self.assertEqual(sync.parse(backups[0].read_bytes())["model"], "new")
-
-    def test_checked_in_selection_excludes_runtime_and_machine_data(self):
-        doc = sync.parse(
-            (ROOT / "app-settings/codex/settings.shared.toml").read_bytes()
-        )
-        fields = dict(sync.leaves(cast(Mapping[str, object], doc["settings"])))
+    def test_checked_in_shared_source_owns_selected_leaves_only(self):
+        shared = (ROOT / "app-settings/codex/settings.shared.toml").read_text()
+        doc = sync.parse(shared.encode())
+        for control in ("settings", "remove", "preserve"):
+            self.assertNotIn(control, doc)
+        owned = cast(Mapping[str, object], doc.unwrap())
+        fields = dict(sync.leaves(owned))
+        self.assertTrue(fields)
         self.assertFalse(
-            {
-                "mcp_servers",
-                "hooks",
-                "projects",
-                "model_providers",
-                "marketplaces",
-                "skills",
-                "apps",
-            }
-            & {p[0] for p in fields}
+            {"hooks", "projects", "model_providers", "skills", "apps"}
+            & {path[0] for path in fields}
         )
+        runtime_leaves = {"trusted_hash", "last_revision", "last_updated"}
         for path, value in fields.items():
             self.assertNotIn("/Users/", str(value))
             self.assertNotIn("127.0.0.1", str(value))
-            self.assertNotIn("trusted_hash", path)
-        self.assertIn(("desktop", "appearanceTheme"), fields)
+            self.assertFalse(runtime_leaves & set(path))
+
+        live = """# local
+local_only = 1
+[hooks.state.example_hook]
+trusted_hash = "sha256:example"
+[marketplaces.local-only]
+source = "keep-marketplace"
+[mcp_servers.local-only]
+command = "keep-mcp"
+[plugins."local-only@local"]
+enabled = false
+"""
+        candidate, _ = self.merge(live, shared)
+        parsed = sync.parse(candidate).unwrap()
+        self.assertIn(b"# local", candidate)
+        self.assertEqual(parsed["local_only"], 1)
+        self.assertEqual(
+            lookup(parsed, ("hooks", "state", "example_hook", "trusted_hash")),
+            "sha256:example",
+        )
+        self.assertEqual(
+            lookup(parsed, ("marketplaces", "local-only", "source")),
+            "keep-marketplace",
+        )
+        self.assertEqual(
+            lookup(parsed, ("mcp_servers", "local-only", "command")), "keep-mcp"
+        )
+        self.assertEqual(
+            lookup(parsed, ("plugins", "local-only@local", "enabled")), False
+        )
+        for path, value in fields.items():
+            self.assertEqual(lookup(parsed, path), value)
 
 
 class PublishTests(unittest.TestCase):
@@ -296,23 +388,26 @@ class PublishTests(unittest.TestCase):
         _ = self.target.write_bytes(b"# local\nx=1\n")
         self.target.chmod(0o640)
 
-    def test_default_applies_pending_changes(self):
+    def source_reader(self, shared_bytes: bytes):
         shared = ROOT / "app-settings/codex/settings.shared.toml"
         local = Path.home() / ".config/codex-settings/settings.local.toml"
         original_read = sync.read
 
         def fixture(path: Path, optional: bool = False) -> Snapshot:
             if path == shared:
-                return b"[settings]\nx=2\n", None
+                return shared_bytes, None
             if path == local:
                 return b"", None
             return original_read(path, optional)
 
+        return fixture
+
+    def test_default_applies_pending_changes(self):
         snapshot = sync.read(self.target)
         with (
             patch.dict(os.environ, CODEX_HOME=str(self.target.parent)),
             patch("sys.argv", ["apply.py"]),
-            patch.object(sync, "read", side_effect=fixture),
+            patch.object(sync, "read", side_effect=self.source_reader(b"x=2\n")),
         ):
             sync.main()
         self.assertEqual(self.target.read_bytes(), b"# local\nx=2\n")
@@ -382,32 +477,49 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.target.stat().st_mode), 0o600)
 
     def test_dry_run_and_noop_do_not_write(self):
-        shared = ROOT / "app-settings/codex/settings.shared.toml"
-        local = Path.home() / ".config/codex-settings/settings.local.toml"
-        real_read = sync.read
-
-        def read_fixture(path: Path, optional: bool = False) -> Snapshot:
-            if path == shared:
-                return (
-                    b"[settings]\nx=2\n"
-                    if "--dry-run" in sys.argv
-                    else b"[settings]\nx=1\n"
-                ), None
-            if path == local:
-                return b"", None
-            return real_read(path, optional)
-
         before = self.target.stat()
-        for args in [["apply.py"], ["apply.py", "--dry-run"]]:
+        for args, shared_bytes in (
+            (["apply.py"], b"x=1\n"),
+            (["apply.py", "--dry-run"], b"x=2\n"),
+        ):
             with (
                 patch.dict(os.environ, CODEX_HOME=str(self.target.parent)),
                 patch("sys.argv", args),
-                patch.object(sync, "read", side_effect=read_fixture),
+                patch.object(
+                    sync, "read", side_effect=self.source_reader(shared_bytes)
+                ),
                 patch.object(sync, "publish") as publish,
             ):
                 sync.main()
                 publish.assert_not_called()
         self.assertEqual(before, self.target.stat())
+
+    def test_cli_writes_isolated_home_then_is_noop(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            helper = folder / "apply.py"
+            _ = shutil.copyfile(ROOT / "app-settings/codex/apply.py", helper)
+            _ = (folder / "settings.shared.toml").write_text('model="new"\n')
+            runtime = folder / "runtime"
+            env = dict(os.environ, HOME=str(folder), CODEX_HOME=str(runtime))
+            command = [sys.executable, str(helper)]
+            _ = subprocess.run(
+                command + ["--dry-run"], env=env, check=True, capture_output=True
+            )
+            self.assertFalse(runtime.exists())
+            _ = subprocess.run(command, env=env, check=True, capture_output=True)
+            live = runtime / "config.toml"
+            self.assertEqual(sync.parse(live.read_bytes())["model"], "new")
+            before = sync.identity(live.stat())
+            _ = subprocess.run(command, env=env, check=True, capture_output=True)
+            self.assertEqual(before, sync.identity(live.stat()))
+            self.assertFalse((runtime / "settings-sync-backups").exists())
+            _ = (folder / "settings.shared.toml").write_text('model="changed"\n')
+            _ = subprocess.run(command, env=env, check=True, capture_output=True)
+            self.assertEqual(sync.parse(live.read_bytes())["model"], "changed")
+            backups = list((runtime / "settings-sync-backups").iterdir())
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(sync.parse(backups[0].read_bytes())["model"], "new")
 
 
 if __name__ == "__main__":

@@ -34,29 +34,27 @@ Invalid encoding, raw NUL bytes, invalid JSONC, symlinks, and non-regular inputs
 
 ## Codex
 
-`[settings]` in `app-settings/codex/settings.shared.toml` selects portable preferences applied to `$CODEX_HOME/config.toml` (default: `~/.codex/config.toml`). Each selected leaf overrides its live field; arrays replace as a unit. Empty tables own no fields. Providers, MCP configuration, credentials, project trust, unknown fields, comments, and runtime state keep their existing ownership. Plugin preferences control enablement; installation stays local.
+`app-settings/codex/settings.shared.toml` holds selected portable preferences for `$CODEX_HOME/config.toml` (default: `~/.codex/config.toml`). Keys and tables use the same paths as the live file.
+
+Each selected leaf overrides its live field. Arrays replace as a unit. Empty tables own no fields. Selected marketplace, MCP server, and plugin tables follow the same leaf ownership. Unselected sibling fields and unselected marketplace, MCP, and plugin entries keep their live values.
+
+Providers, credentials, project trust, hooks, projects, comments, unknown fields, and runtime state stay local or APM-managed. Plugin tables select enablement. Installation stays local. Overlapping paths and table/scalar conflicts fail.
 
 The lifecycle script invokes `app-settings/codex/apply.py` through the existing uv wrapper, which installs uv on first use. Application shutdown is not required.
 
 ### Keep machine preferences
 
-Use the local, untracked file `~/.config/codex-settings/settings.local.toml`:
+Machine overrides stay in the local, untracked file `~/.config/codex-settings/settings.local.toml`:
 
 ```toml
 preserve = [["model"], ["desktop", "codeFontSize"]]
 ```
 
-These exact leaf paths keep their live values, including absence, and override shared updates and deletions. Each segment is a literal key, including any dots within it.
+These exact leaf paths keep their live values, including absence, and override shared updates. Each path segment is a literal key, including any dots within it.
 
-### Remove preferences
+### Release preferences
 
-Deleting a shared assignment releases ownership and retains the live value. To delete the live field too, add its key-segment array to the shared file's top-level `remove` array:
-
-```toml
-remove = [["desktop", "codeFontSize"]]
-```
-
-Keep removal entries until all machines apply them, or indefinitely to remove future application rewrites. Conflicting assignments, overlapping paths, whole-table deletions, and table/scalar conflicts fail.
+Deleting a shared assignment releases ownership and retains the live value.
 
 ### Recovery
 

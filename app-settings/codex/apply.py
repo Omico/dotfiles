@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["tomlkit"]
 # ///
-"""Apply selected Codex preferences without owning its runtime configuration."""
+"""Apply selected Codex preferences to the live configuration."""
 
 import argparse
 import copy
@@ -108,7 +108,7 @@ def leaves(
 
 def paths(value: object) -> set[Field]:
     if not isinstance(value, list):
-        raise ValueError("Field paths must be an array of string arrays")  # noqa: TRY004 - Invalid sync controls use ValueError.
+        raise ValueError("Field paths must be an array of string arrays")  # noqa: TRY004 - Invalid settings values use ValueError.
     result: set[Field] = set()
     for path in cast(list[object], value):
         if (
@@ -122,50 +122,35 @@ def paths(value: object) -> set[Field]:
 
 
 def plan(live: TOMLDocument, shared: Mapping[str, object], local: Mapping[str, object]):
-    if set(shared) - {"settings", "remove"} or set(local) - {"preserve"}:
-        raise ValueError("Unknown sync control field")
-    settings = shared.get("settings", {})
-    if not isinstance(settings, Mapping):
-        raise ValueError("settings must be a table")  # noqa: TRY004 - Invalid sync controls use ValueError.
-    updates = dict(leaves(cast(Mapping[str, object], settings)))
-    removed = paths(shared.get("remove", []))
+    if {"settings", "remove", "preserve"} & set(shared):
+        raise ValueError("Shared settings cannot include control fields")
+    if set(local) - {"preserve"}:
+        raise ValueError("Unknown local settings field")
+    updates = dict(leaves(shared))
     preserved = paths(local.get("preserve", []))
-    owned = set(updates) | removed
-    if set(updates) & removed:
-        raise ValueError("A field cannot be set and removed together")
-    for path in owned:
-        if any(path[:i] in owned for i in range(1, len(path))):
+    for path in updates:
+        if any(path[:i] in updates for i in range(1, len(path))):
             raise ValueError("Field paths cannot overlap")
     result = copy.deepcopy(live)
     changed: list[Field] = []
-    for path in sorted(owned - preserved):
+    for path in sorted(set(updates) - preserved):
         table: MutableMapping[str, object] = result
         for key in path[:-1]:
             if key not in table:
-                if path in removed:
-                    break
                 # A section header inside a dotted assignment can capture later keys.
                 inline = isinstance(table, (InlineTable, OutOfOrderTableProxy)) or (
                     isinstance(table, Table) and table.is_super_table()
                 )
                 table[key] = tomlkit.inline_table() if inline else tomlkit.table()
             if not isinstance(table[key], Mapping):
-                raise ValueError(f"Expected a table at {path}")  # noqa: TRY004 - Invalid sync controls use ValueError.
+                raise ValueError(f"Expected a table at {path}")  # noqa: TRY004 - Invalid settings values use ValueError.
             table = cast(MutableMapping[str, object], table[key])
-        else:
-            key = path[-1]
-            if path in removed:
-                if key in table:
-                    # Deletion owns one leaf, never a whole runtime table.
-                    if isinstance(table[key], Mapping):
-                        raise ValueError(f"Cannot remove a table: {path}")
-                    del table[key]
-                    changed.append(path)
-            elif key not in table or not equivalent(table[key], updates[path]):
-                if key in table and isinstance(table[key], Mapping):
-                    raise ValueError(f"Cannot replace a table: {path}")
-                table[key] = copy.deepcopy(updates[path])
-                changed.append(path)
+        key = path[-1]
+        if key not in table or not equivalent(table[key], updates[path]):
+            if key in table and isinstance(table[key], Mapping):
+                raise ValueError(f"Cannot replace a table: {path}")
+            table[key] = copy.deepcopy(updates[path])
+            changed.append(path)
     candidate = tomlkit.dumps(result).encode("utf-8")
     if not equivalent(parse(candidate), result):
         raise ValueError("Candidate TOML did not round-trip")
