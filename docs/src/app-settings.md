@@ -4,7 +4,7 @@ Edit the managed preferences under `app-settings/`, then run `chezmoi apply`. Se
 
 | Applications | Source | Lifecycle script |
 | --- | --- | --- |
-| Codex | `app-settings/codex/settings.shared.toml` | `run_after_90-apply-codex-settings.fish.tmpl` |
+| Codex | `app-settings/codex/` | `run_after_90-apply-codex-settings.fish.tmpl` |
 | Code and Cursor | `app-settings/vscode-based/` | `run_after_90-apply-vscode-settings.fish.tmpl` |
 | Zed | `app-settings/zed/` | `run_after_90-apply-zed-settings.fish.tmpl` |
 
@@ -36,6 +36,8 @@ Invalid encoding, raw NUL bytes, invalid JSONC, symlinks, and non-regular inputs
 
 `app-settings/codex/settings.shared.toml` holds selected portable preferences for `$CODEX_HOME/config.toml` (default: `~/.codex/config.toml`). Keys and tables use the same paths as the live file.
 
+Edit Codex-specific instructions only in `app-settings/codex/developer-instructions.txt`, then run `chezmoi apply`. Apply sets the root `developer_instructions` string to the full UTF-8 text, including line breaks. Keep shared agent rules in `home/dot_agents/AGENTS.md`.
+
 Each selected leaf overrides its live field. Arrays replace as a unit. Empty tables own no fields. Selected marketplace, MCP server, and plugin tables follow the same leaf ownership. Unselected sibling fields and unselected marketplace, MCP, and plugin entries keep their live values.
 
 Providers, credentials, project trust, hooks, projects, comments, unknown fields, and runtime state stay local or APM-managed. Plugin tables select enablement. Installation stays local. Overlapping paths and table/scalar conflicts fail.
@@ -50,7 +52,9 @@ Machine overrides stay in the local, untracked file `~/.config/codex-settings/se
 preserve = [["model"], ["desktop", "codeFontSize"]]
 ```
 
-These exact leaf paths keep their live values, including absence, and override shared updates. Each path segment is a literal key, including any dots within it.
+These exact leaf paths keep their live values, including absence, and override updates from all sources. Each path segment is a literal key, including any dots within it.
+
+To keep local instructions, add `["developer_instructions"]` to `preserve`. The `developer-instructions.txt` file is still required.
 
 ### Release preferences
 

@@ -7,8 +7,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol, cast, runtime_checkable
 from unittest.mock import patch
@@ -25,7 +26,10 @@ Snapshot = tuple[bytes, os.stat_result | None]
 class Settings(Protocol):
     def parse(self, data: bytes) -> TOMLDocument: ...
     def plan(
-        self, live: TOMLDocument, shared: TOMLDocument, local: TOMLDocument
+        self,
+        live: TOMLDocument,
+        sources: Sequence[Mapping[str, object]],
+        local: TOMLDocument,
     ) -> tuple[bytes, list[Field]]: ...
     def leaves(self, table: Mapping[str, object]) -> Iterator[tuple[Field, object]]: ...
     def read(self, path: Path, optional: bool = False) -> Snapshot: ...
@@ -38,7 +42,6 @@ class Settings(Protocol):
         inputs: list[tuple[Path, Snapshot]],
     ) -> Path | None: ...
     def unchanged(self, path: Path, snapshot: Snapshot) -> None: ...
-    def main(self) -> None: ...
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,7 +67,7 @@ class MergeTests(unittest.TestCase):
     def merge(self, live: str, shared: str, local: str = ""):
         return sync.plan(
             sync.parse(live.encode()),
-            sync.parse(shared.encode()),
+            [sync.parse(shared.encode())],
             sync.parse(local.encode()),
         )
 
@@ -388,33 +391,6 @@ class PublishTests(unittest.TestCase):
         _ = self.target.write_bytes(b"# local\nx=1\n")
         self.target.chmod(0o640)
 
-    def source_reader(self, shared_bytes: bytes):
-        shared = ROOT / "app-settings/codex/settings.shared.toml"
-        local = Path.home() / ".config/codex-settings/settings.local.toml"
-        original_read = sync.read
-
-        def fixture(path: Path, optional: bool = False) -> Snapshot:
-            if path == shared:
-                return shared_bytes, None
-            if path == local:
-                return b"", None
-            return original_read(path, optional)
-
-        return fixture
-
-    def test_default_applies_pending_changes(self):
-        snapshot = sync.read(self.target)
-        with (
-            patch.dict(os.environ, CODEX_HOME=str(self.target.parent)),
-            patch("sys.argv", ["apply.py"]),
-            patch.object(sync, "read", side_effect=self.source_reader(b"x=2\n")),
-        ):
-            sync.main()
-        self.assertEqual(self.target.read_bytes(), b"# local\nx=2\n")
-        backups = list((self.target.parent / "settings-sync-backups").iterdir())
-        self.assertEqual(len(backups), 1)
-        self.assertEqual(backups[0].read_bytes(), snapshot[0])
-
     def test_backup_exact_and_modes_preserved(self):
         snapshot = sync.read(self.target)
         backup = sync.publish(self.target, snapshot, b"x=2\n", [])
@@ -476,50 +452,99 @@ class PublishTests(unittest.TestCase):
         self.assertIsNone(sync.publish(self.target, (b"", None), b"x=1\n", []))
         self.assertEqual(stat.S_IMODE(self.target.stat().st_mode), 0o600)
 
-    def test_dry_run_and_noop_do_not_write(self):
-        before = self.target.stat()
-        for args, shared_bytes in (
-            (["apply.py"], b"x=1\n"),
-            (["apply.py", "--dry-run"], b"x=2\n"),
-        ):
-            with (
-                patch.dict(os.environ, CODEX_HOME=str(self.target.parent)),
-                patch("sys.argv", args),
-                patch.object(
-                    sync, "read", side_effect=self.source_reader(shared_bytes)
-                ),
-                patch.object(sync, "publish") as publish,
-            ):
-                sync.main()
-                publish.assert_not_called()
-        self.assertEqual(before, self.target.stat())
 
-    def test_cli_writes_isolated_home_then_is_noop(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            folder = Path(temporary)
-            helper = folder / "apply.py"
-            _ = shutil.copyfile(ROOT / "app-settings/codex/apply.py", helper)
-            _ = (folder / "settings.shared.toml").write_text('model="new"\n')
-            runtime = folder / "runtime"
-            env = dict(os.environ, HOME=str(folder), CODEX_HOME=str(runtime))
-            command = [sys.executable, str(helper)]
-            _ = subprocess.run(
-                command + ["--dry-run"], env=env, check=True, capture_output=True
-            )
-            self.assertFalse(runtime.exists())
-            _ = subprocess.run(command, env=env, check=True, capture_output=True)
-            live = runtime / "config.toml"
-            self.assertEqual(sync.parse(live.read_bytes())["model"], "new")
-            before = sync.identity(live.stat())
-            _ = subprocess.run(command, env=env, check=True, capture_output=True)
-            self.assertEqual(before, sync.identity(live.stat()))
-            self.assertFalse((runtime / "settings-sync-backups").exists())
-            _ = (folder / "settings.shared.toml").write_text('model="changed"\n')
-            _ = subprocess.run(command, env=env, check=True, capture_output=True)
-            self.assertEqual(sync.parse(live.read_bytes())["model"], "changed")
-            backups = list((runtime / "settings-sync-backups").iterdir())
-            self.assertEqual(len(backups), 1)
-            self.assertEqual(sync.parse(backups[0].read_bytes())["model"], "new")
+class CliTests(unittest.TestCase):
+    @override
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name)
+        sources = self.home / "app-settings/codex"
+        sources.mkdir(parents=True)
+        self.helper = sources / "apply.py"
+        _ = shutil.copyfile(ROOT / "app-settings/codex/apply.py", self.helper)
+        self.shared = sources / "settings.shared.toml"
+        _ = self.shared.write_text('model="new"\n')
+        self.instructions = sources / "developer-instructions.txt"
+        _ = self.instructions.write_text("Check the result.\n")
+        self.live = self.home / "runtime/config.toml"
+
+    def apply(self, *args: str, check: bool = True):
+        return subprocess.run(
+            [sys.executable, str(self.helper), *args],
+            env={"HOME": str(self.home), "CODEX_HOME": str(self.live.parent)},
+            capture_output=True,
+            text=True,
+            check=check,
+        )
+
+    def test_dry_run_and_noop_do_not_write(self):
+        _ = self.apply("--dry-run")
+        self.assertFalse(self.live.parent.exists())
+        _ = self.apply()
+        self.assertEqual(
+            sync.parse(self.live.read_bytes()),
+            {"model": "new", "developer_instructions": self.instructions.read_text()},
+        )
+        before = sync.identity(self.live.stat())
+        _ = self.apply()
+        self.assertEqual(before, sync.identity(self.live.stat()))
+        backups = self.live.parent / "settings-sync-backups"
+        self.assertFalse(backups.exists())
+        _ = self.shared.write_text('model="changed"\n')
+        _ = self.apply("--dry-run")
+        self.assertEqual(before, sync.identity(self.live.stat()))
+        self.assertFalse(backups.exists())
+        _ = self.apply()
+        self.assertEqual(sync.parse(self.live.read_bytes())["model"], "changed")
+        (backup,) = backups.iterdir()
+        self.assertEqual(sync.parse(backup.read_bytes())["model"], "new")
+
+    def test_checked_in_instructions_apply_verbatim(self):
+        sources = ROOT / "app-settings/codex"
+        self.helper = sources / "apply.py"
+        result = self.apply(check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        live = tomllib.loads(self.live.read_text())
+        expected = (sources / "developer-instructions.txt").read_bytes().decode("utf-8")
+        self.assertEqual(live["developer_instructions"], expected)
+
+    def test_instructions_only_edit_round_trips_and_reapplies_without_writes(self):
+        _ = self.apply()
+        original = tomllib.loads(self.live.read_text())
+        self.assertEqual(
+            original["developer_instructions"], self.instructions.read_text()
+        )
+        text = 'Use """quotes""" and C:\\tools.\r\n[example]\nkey = "✓"\n'
+        _ = self.instructions.write_bytes(text.encode())
+        _ = self.apply()
+        self.assertEqual(
+            tomllib.loads(self.live.read_text()),
+            {**original, "developer_instructions": text},
+        )
+        before = sync.identity(self.live.stat())
+        _ = self.apply()
+        self.assertEqual(before, sync.identity(self.live.stat()))
+
+    def test_duplicate_instruction_source_fails_before_writing(self):
+        _ = self.shared.write_text('developer_instructions="duplicate"\n')
+        result = self.apply(check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("developer_instructions", result.stderr)
+        self.assertFalse(self.live.parent.exists())
+
+    def test_preserve_keeps_local_instructions_or_their_absence(self):
+        local = self.home / ".config/codex-settings/settings.local.toml"
+        local.parent.mkdir(parents=True)
+        _ = local.write_text('preserve=[["developer_instructions"]]\n')
+        _ = self.apply()
+        self.assertNotIn("developer_instructions", sync.parse(self.live.read_bytes()))
+        _ = self.live.write_text('developer_instructions="local"\n')
+        _ = self.apply()
+        self.assertEqual(
+            sync.parse(self.live.read_bytes()),
+            {"model": "new", "developer_instructions": "local"},
+        )
 
 
 if __name__ == "__main__":

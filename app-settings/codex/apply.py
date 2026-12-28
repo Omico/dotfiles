@@ -121,16 +121,26 @@ def paths(value: object) -> set[Field]:
     return result
 
 
-def plan(live: TOMLDocument, shared: Mapping[str, object], local: Mapping[str, object]):
-    if {"settings", "remove", "preserve"} & set(shared):
-        raise ValueError("Shared settings cannot include control fields")
-    if set(local) - {"preserve"}:
-        raise ValueError("Unknown local settings field")
-    updates = dict(leaves(shared))
-    preserved = paths(local.get("preserve", []))
+def plan(
+    live: TOMLDocument,
+    sources: Sequence[Mapping[str, object]],
+    local: Mapping[str, object],
+):
+    updates: dict[Field, object] = {}
+    for source in sources:
+        if {"settings", "remove", "preserve"} & source.keys():
+            raise ValueError("Managed settings cannot include control fields")
+        for path, value in leaves(source):
+            if path in updates:
+                raise ValueError(f"Duplicate managed field: {path}")
+            updates[path] = value
     for path in updates:
         if any(path[:i] in updates for i in range(1, len(path))):
-            raise ValueError("Field paths cannot overlap")
+            raise ValueError(f"Field paths cannot overlap: {path}")
+
+    if set(local) - {"preserve"}:
+        raise ValueError("Unknown local settings field")
+    preserved = paths(local.get("preserve", []))
     result = copy.deepcopy(live)
     changed: list[Field] = []
     for path in sorted(set(updates) - preserved):
@@ -224,10 +234,17 @@ def main():
         os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))
     ).expanduser()
     live_path = codex_home / "config.toml"
+    instructions_path = directory / "developer-instructions.txt"
     shared = read(shared_path)
+    instructions = read(instructions_path)
+    inputs = [(shared_path, shared), (instructions_path, instructions)]
+    managed: list[Mapping[str, object]] = [
+        parse(shared[0]),
+        {"developer_instructions": instructions[0].decode("utf-8")},
+    ]
     local = read(local_path, optional=True)
     snapshot = read(live_path, optional=True)
-    candidate, changed = plan(parse(snapshot[0]), parse(shared[0]), parse(local[0]))
+    candidate, changed = plan(parse(snapshot[0]), managed, parse(local[0]))
     for field in changed:
         print("Change: " + repr(list(field)))
     if cast(bool, args.dry_run) or not changed:
@@ -238,9 +255,7 @@ def main():
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        backup = publish(
-            live_path, snapshot, candidate, [(shared_path, shared), (local_path, local)]
-        )
+        backup = publish(live_path, snapshot, candidate, [*inputs, (local_path, local)])
     print(f"Applied {len(changed)} field changes. Backup: {backup or 'new file'}")
 
 

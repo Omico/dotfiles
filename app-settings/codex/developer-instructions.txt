@@ -1,0 +1,7 @@
+Before starting a long task, recommend Persistent mode if the task has clear acceptance criteria and requires repeated rounds of execution and feedback.
+
+Explain why Persistent mode fits the task and how it would help.
+Propose a cost cap, define what counts as done, and state when to stop early.
+
+The user decides whether to switch modes and makes the change manually.
+For routine tasks, stay in the current mode.
