@@ -11,10 +11,19 @@ Supported platforms:
 
 ::: code-group
 
-```shell [macOS (Apple Silicon)]
-# Run the installation script
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Omico/dotfiles/main/install)"
+```bash [Internal]
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Omico/dotfiles/main/install)" -- --environment internal
+```
 
+```bash [External]
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Omico/dotfiles/main/install)" -- --environment external
+```
+
+:::
+
+::: code-group
+
+```shell [macOS (Apple Silicon)]
 # Grant Full Disk Access for Terminal via System Settings
 # Open the Full Disk Access pane (or go to System Settings > Privacy & Security > Full Disk Access):
 open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
@@ -24,11 +33,6 @@ open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 # Install Homebrew packages
 brew-restore
-```
-
-```shell [Ubuntu 24.04]
-# Run the installation script
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Omico/dotfiles/main/install)"
 ```
 
 :::

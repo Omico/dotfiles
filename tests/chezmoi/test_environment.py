@@ -331,6 +331,9 @@ def commit_index():
 def installer(machine: Path):
     if os.geteuid() == 0:
         pytest.skip("install rejects root")
+    settings = Path("app-settings/codex/settings.internal.toml")
+    settings.parent.mkdir(parents=True)
+    _ = shutil.copyfile(ROOT / settings, settings)
     _ = run("git", "add", ".")
     commit_index()
     binaries = Path.home() / "Homebrew bin"
@@ -354,7 +357,9 @@ def test_installer_rejects_empty_init_template(machine: Path, installer: Path):
     assert not (Path.home() / "runs").exists()
 
 
-def test_installer_selects_environment_without_a_login(machine: Path, installer: Path):
+def test_installer_selects_environment_without_a_login(
+    machine: Path, installer: Path, monkeypatch: pytest.MonkeyPatch
+):
     failed = run("bash", installer, check=False)
     assert failed.returncode != 0
     assert "gh" in (Path.home() / "brew-calls").read_text().split()
@@ -366,12 +371,101 @@ def test_installer_selects_environment_without_a_login(machine: Path, installer:
         'test "$1 $2" = "-fsSL https://raw.githubusercontent.com/Omico/dotfiles/main/install" || exit 1\n'
         f"cat {shlex.quote(str(installer))}",
     )
-    retry = next(
-        line.strip()
-        for line in failed.stderr.splitlines()
-        if line.strip().startswith("DOTFILES_ENVIRONMENT=external ")
-    )
+    retry = recovery(failed.stderr, "-- --environment external")
+    monkeypatch.setenv("DOTFILES_ENVIRONMENT", "internal")
     _ = run("/bin/bash", "-c", retry)
     probe = Path.home() / ".probe"
     assert probe.read_text().strip() == "external apply"
+    _ = run("bash", installer)
+    assert tomllib.loads(machine.read_text())["data"]["environment"] == "external"
+    _ = run("bash", installer, "--environment=internal")
+    assert probe.read_text().strip() == "internal apply"
     assert (Path.home() / "gh-calls").read_text() == "called\n"
+
+
+def check_installer_recovery(installer: Path, command: str):
+    result = run("bash", installer, "--environment", "external", check=False)
+    assert result.returncode != 0
+    assert_recovery(result.stderr, "chezmoi", command)
+    assert not (Path.home() / "runs").exists()
+    return result.stderr
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_installer_rejects_apm_only_checkout(
+    machine: Path, installer: Path, monkeypatch: pytest.MonkeyPatch, staged: bool
+):
+    # The environment helper predates the Codex split. A local copy is not proof of support.
+    settings = Path("app-settings/codex/settings.internal.toml")
+    _ = run("git", "rm", "--cached", settings)
+    commit_index()
+    if staged:
+        _ = run("git", "add", settings)
+    original = '[data]\nenvironment = "internal"\n'
+    _ = machine.write_text(original)
+    monkeypatch.chdir(Path.home())
+    stderr = check_installer_recovery(installer, "git -- pull --ff-only")
+    assert "local changes" in stderr and str(settings) in stderr
+    assert machine.read_text() == original
+
+
+@pytest.mark.parametrize(
+    ("path", "cached"),
+    [
+        ("app-settings/codex/settings.internal.toml", True),
+        ("app-settings/codex/settings.internal.toml", False),
+        ("home/.chezmoitemplates/environment", False),
+    ],
+)
+def test_installer_rejects_local_deletions(
+    machine: Path, installer: Path, path: str, cached: bool
+):
+    if cached:
+        _ = run("git", "rm", "--cached", path)
+    else:
+        Path(path).unlink()
+    original = '[data]\nenvironment = "internal"\n'
+    _ = machine.write_text(original)
+    result = run("bash", installer, "--environment", "external", check=False)
+    assert result.returncode != 0
+    assert machine.read_text() == original
+    assert path in result.stderr and "local changes" in result.stderr
+    assert "pull" not in result.stderr
+    assert not (Path.home() / "runs").exists()
+
+
+@pytest.mark.parametrize("saved", [None, r"internal\n"])
+def test_installer_accepts_legacy_retry_without_valid_saved_choice(
+    machine: Path, installer: Path, monkeypatch: pytest.MonkeyPatch, saved: str | None
+):
+    # The previous init template recommended DOTFILES_ENVIRONMENT=external /bin/bash -c ...
+    if saved is not None:
+        _ = machine.write_text(f'[data]\nenvironment = "{saved}"\n')
+    monkeypatch.chdir(Path.home())
+    monkeypatch.setenv("DOTFILES_ENVIRONMENT", "external")
+    _ = run("/bin/bash", "-c", installer.read_text())
+    probe = Path.home() / ".probe"
+    assert probe.read_text().strip() == "external apply"
+    assert tomllib.loads(machine.read_text())["data"]["environment"] == "external"
+    assert not (Path.home() / "gh-calls").exists()
+
+
+def test_installer_checks_effective_selection(machine: Path, installer: Path):
+    # The installed source accepts an environment but init ignores the request.
+    _ = machine.write_text('[data]\nenvironment = "internal"\n')
+    _ = Path("home/.chezmoi.toml.tmpl").write_text("{{ include .chezmoi.configFile }}")
+    stderr = check_installer_recovery(installer, "edit-config")
+    assert "external" in stderr
+
+
+def test_installer_rejects_configured_override(machine: Path, installer: Path):
+    original = (
+        '[env]\nDOTFILES_ENVIRONMENT = "internal"\n[data]\nenvironment = "external"\n'
+    )
+    _ = machine.write_text(original)
+    result = run("bash", installer, "--environment", "external", check=False)
+    assert result.returncode != 0
+    assert_edit_config(result.stderr, machine)
+    assert "DOTFILES_ENVIRONMENT" in result.stderr
+    assert not (Path.home() / "runs").exists()
+    assert machine.read_text() == original

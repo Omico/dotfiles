@@ -10,7 +10,7 @@
       {{- $retry := "retry your original command." -}}
       {{- if and (eq .chezmoi.command "init") (eq (env "DOTFILES_INSTALL") "1") -}}
         {{- $installer := `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Omico/dotfiles/main/install)"` -}}
-        {{- $external = printf "run\n  DOTFILES_ENVIRONMENT=external %s" $installer -}}
+        {{- $external = printf "run\n  %s -- --environment external" $installer -}}
         {{- $retry = printf "retry the installer.\n  %s" $installer -}}
       {{- end -}}
       {{- fail (printf "Cannot determine the machine environment.\nFor external use, %s\nOr install GitHub CLI if needed and sign in.\n  %s auth login --hostname github.com\nThen %s" $external $gh $retry) -}}

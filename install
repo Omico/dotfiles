@@ -7,6 +7,18 @@ if [ "$EUID" -eq 0 ]; then
   exit 1
 fi
 
+environment=""
+if [ "$#" -gt 0 ]; then
+  case "$1" in
+    --environment) environment=${2:-}; shift ;;
+    --environment=*) environment=${1#*=} ;;
+  esac
+  if [ "$#" -ne 1 ] || { [ "$environment" != external ] && [ "$environment" != internal ]; }; then
+    echo "Usage: install [--environment external|internal]" >&2
+    exit 1
+  fi
+fi
+
 trap 'echo "Error: install failed at line $LINENO (last command: $BASH_COMMAND)" >&2; exit 1' ERR
 
 # Supports native Apple Silicon macOS and Ubuntu 24.04; others yield unknown.
@@ -37,6 +49,22 @@ function detect-platform {
       ;;
     *) echo "unknown" ;;
   esac
+}
+
+outdated_source() {
+  echo "Update the checkout before retrying. Set aside any local changes to $repo/$settings, including staged copies." >&2
+  printf '  %q git -- pull --ff-only\n' "$(command -v chezmoi)" >&2
+  exit 1
+}
+
+verify_environment() {
+  local requested=$1 selected
+  selected=$(chezmoi execute-template '{{ includeTemplate "environment" . }}') || exit 1
+  if [[ -n $requested && $selected != "$requested" ]]; then
+    echo "Requested $requested but chezmoi selected $selected. Run this command to check data.environment." >&2
+    printf '  %q edit-config\n' "$(command -v chezmoi)" >&2
+    exit 1
+  fi
 }
 
 platform=$(detect-platform)
@@ -87,8 +115,11 @@ esac
 
 # A blank init template would erase the saved configuration with --force.
 repo=$(chezmoi execute-template '{{ .chezmoi.workingTree }}')
+settings=app-settings/codex/settings.internal.toml
 if [[ -e $repo/.git ]]; then
-  for file in .chezmoiroot home/.chezmoi.toml.tmpl home/.chezmoitemplates/{check-environment-init,environment}; do
+  # init reuses local checkouts. Require the Codex split before changing the config.
+  git -C "$repo" cat-file -e "HEAD:$settings" 2>/dev/null || outdated_source
+  for file in "$settings" .chezmoiroot home/.chezmoi.toml.tmpl home/.chezmoitemplates/{check-environment-init,environment}; do
     if [[ ! -f $repo/$file ]] || ! grep -q '[^[:space:]]' "$repo/$file" ||
         ! git -C "$repo" ls-files --error-unmatch -- "$file" >/dev/null 2>&1; then
       echo "Check local changes to $repo/$file before retrying the installer." >&2
@@ -97,5 +128,13 @@ if [[ -e $repo/.git ]]; then
   done
 fi
 
-DOTFILES_INSTALL=1 chezmoi init Omico --depth 1 --force
+# Honor old retry commands only when there is no explicit or saved choice.
+if [[ -z $environment && -n ${DOTFILES_ENVIRONMENT:-} ]]; then
+  has_saved=$(chezmoi execute-template '{{ has (get . "environment") (list "external" "internal") }}')
+  [[ $has_saved == true ]] || environment=$DOTFILES_ENVIRONMENT
+fi
+
+DOTFILES_INSTALL=1 DOTFILES_ENVIRONMENT="$environment" chezmoi init Omico --depth 1 --force
+[[ -f $repo/$settings ]] || outdated_source
+verify_environment "$environment"
 chezmoi apply
