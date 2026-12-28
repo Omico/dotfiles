@@ -3,4 +3,5 @@ packages:
 
 catalog:
   markdownlint-cli2: latest
+  parse5: 8.0.1
   vitepress: next

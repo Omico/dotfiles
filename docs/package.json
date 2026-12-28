@@ -7,10 +7,11 @@
     "docs:lint:fix": "node scripts/markdownlint.mjs --fix",
     "docs:prepare": "node scripts/generate-docs.mjs",
     "docs:dev": "pnpm docs:prepare && vitepress dev",
-    "docs:build": "pnpm docs:lint && pnpm docs:prepare && vitepress build",
+    "docs:build": "pnpm docs:lint && pnpm docs:prepare && node --test scripts/heading-links.test.mjs && vitepress build",
     "docs:preview": "pnpm docs:build && vitepress preview"
   },
   "devDependencies": {
+    "parse5": "catalog:",
     "vitepress": "catalog:"
   }
 }
