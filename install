@@ -63,14 +63,22 @@ case "$platform" in
       fi
       eval "$(/opt/homebrew/bin/brew shellenv)"
     fi
-    brew install chezmoi curl fish git
+    brew install chezmoi curl fish git gh
     ;;
   ubuntu-24.04)
     sudo apt update -o APT::Update::Error-Mode=any
     sudo apt install -y curl git gpg software-properties-common
+
+    gh_repo=https://cli.github.com/packages
+    keyring=/etc/apt/keyrings/github-cli.asc
+    key=$(curl -fsSL "$gh_repo/githubcli-archive-keyring.asc")
+    deb="deb [arch=$(dpkg --print-architecture) signed-by=$keyring] $gh_repo stable main"
+    sudo install -Dm644 /dev/stdin "$keyring" <<<"$key"
+    sudo install -Dm644 /dev/stdin /etc/apt/sources.list.d/github-cli.list <<<"$deb"
+
     sudo add-apt-repository -y ppa:fish-shell/release-4
     sudo apt update -o APT::Update::Error-Mode=any
-    sudo apt install -y fish
+    sudo apt install -y fish gh
     if ! command -v chezmoi >/dev/null 2>&1; then
       sudo snap install chezmoi --classic
     fi
