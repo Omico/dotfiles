@@ -7,6 +7,15 @@ service_tier = "default"
 [analytics]
 enabled = false
 
+[apps.connector_openai_hotline]
+enabled = false
+
+[apps.connector_openai_safety_settings]
+enabled = false
+
+[apps.connector_openai_wallet]
+enabled = false
+
 [desktop]
 appearanceDarkCodeThemeId = "codex"
 appearanceDiffMarkerStyle = "color"
@@ -114,6 +123,9 @@ enabled = true
 enabled = true
 
 [plugins."presentations@openai-primary-runtime"]
+enabled = true
+
+[plugins."promptfoo@promptfoo"]
 enabled = true
 
 [plugins."spreadsheets@openai-primary-runtime"]

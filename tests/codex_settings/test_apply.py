@@ -334,8 +334,16 @@ enabled = true
         owned = cast(Mapping[str, object], doc.unwrap())
         fields = dict(sync.leaves(owned))
         self.assertTrue(fields)
+        expected_apps = {
+            ("apps", f"connector_openai_{app}", "enabled")
+            for app in ("hotline", "safety_settings", "wallet")
+        }
+        self.assertEqual({path for path in fields if path[0] == "apps"}, expected_apps)
+        for path in expected_apps:
+            self.assertIs(fields[path], False)
+        self.assertIs(fields[("plugins", "promptfoo@promptfoo", "enabled")], True)
         self.assertFalse(
-            {"hooks", "projects", "model_providers", "skills", "apps"}
+            {"hooks", "projects", "model_providers", "skills"}
             & {path[0] for path in fields}
         )
         runtime_leaves = {"trusted_hash", "last_revision", "last_updated"}
