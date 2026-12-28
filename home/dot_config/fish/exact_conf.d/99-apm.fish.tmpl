@@ -35,50 +35,8 @@ function __apm-require-source-paths
         return 1
     end
 
-    set -l environment
-    if test -e "$source_dir/apm.environment"
-        set environment (string trim <"$source_dir/apm.environment")
-    else
-        if command -q gh
-            set -l login (gh api --hostname github.com user --jq .login 2>/dev/null)
-            set -l login_status $status
-            if test $login_status -eq 0; and test (count $login) -eq 1; and string match -rq '^[A-Za-z0-9][A-Za-z0-9-]*$' -- "$login"
-                if string match -qi Omico -- "$login"
-                    set environment internal
-                else
-                    set environment external
-                end
-            end
-        end
-        if test -z "$environment"
-            if not isatty stdin
-                printf "Error: select external or internal in %s/apm.environment before running without terminal input.\n" "$source_dir" >&2
-                return 1
-            end
-            printf 'Select the skill environment:\n1. external — Public external skills\n2. internal — Vita + Omico Skills\n' >&2
-            while true
-                printf 'Selection: ' >&2
-                read --local --prompt-str '' selection; or return 1
-                switch "$selection"
-                    case 1 external
-                        set environment external
-                    case 2 internal
-                        set environment internal
-                    case '*'
-                        echo 'Enter 1 (external) or 2 (internal).' >&2
-                        continue
-                end
-                break
-            end
-        end
-        printf '%s\n' "$environment" >"$source_dir/apm.environment"; or return 1
-    end
-    if not contains -- "$environment" external internal
-        echo "Error: apm.environment must contain external or internal." >&2
-        return 1
-    end
     set -l custom_path "$source_dir/apm.custom.yml"
-    set -l environment_path "$source_dir/apm.$environment.yml"
+    set -l environment_path "$source_dir/apm.{{ includeTemplate "environment" . }}.yml"
 
     test -f "$environment_path"; or begin
         printf "Error: environment source not found: %s\n" "$environment_path" >&2

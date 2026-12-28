@@ -1,0 +1,7 @@
+{{- $environment := get . "environment" -}}
+{{- if has $environment (list "external" "internal") -}}
+  {{- $environment -}}
+{{- else -}}
+  {{- $_ := includeTemplate "check-environment-init" . -}}
+  {{- fail "Missing or invalid [data] environment. For apply or update, add --init to your original command and keep all other arguments." -}}
+{{- end -}}

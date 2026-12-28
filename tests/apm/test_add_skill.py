@@ -4,9 +4,15 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from tests.apm.support import render_apm
 
 ROOT = Path(__file__).resolve().parents[2]
 FISH = shutil.which("fish")
@@ -16,13 +22,14 @@ FISH = shutil.which("fish")
 class AddSkillTests(unittest.TestCase):
     def test_normalizes_root_and_nested_skill_urls(self):
         with tempfile.TemporaryDirectory(prefix="apm-normalize-") as directory:
+            rendered = render_apm(Path(directory))
             result = subprocess.run(
                 [
                     str(FISH),
                     "--no-config",
                     "-c",
                     'source "$argv[1]"; __apm-normalize-skill-refs $argv[2..-1]',
-                    str(ROOT / "home/dot_config/fish/exact_conf.d/99-apm.fish"),
+                    str(rendered),
                     "https://github.com/example/root-skill/blob/main/SKILL.md",
                     "https://github.com/example/repo/blob/main/skills/demo/SKILL.md",
                     "https://github.com/example/repo/blob/main/skills/demo/",
@@ -63,7 +70,7 @@ class AddSkillTests(unittest.TestCase):
                 _ = (sources / f"apm.{name}.yml").write_text(
                     "dependencies:\n  apm: []\n"
                 )
-            _ = (sources / "apm.environment").write_text("external\n")
+            rendered = render_apm(root)
             source = sources / ("apm.base.yml" if global_source else "apm.custom.yml")
             original = (
                 b'# Keep this comment.\ndependencies:\n  apm: ["existing/package"]\n'
@@ -79,7 +86,7 @@ class AddSkillTests(unittest.TestCase):
                 "link": "__apm-link-skills-to-agents",
             }.get(stage)
             script = f"""
-source {shlex.quote(str(ROOT / "home/dot_config/fish/exact_conf.d/99-apm.fish"))}
+source {shlex.quote(str(rendered))}
 source {shlex.quote(str(ROOT / "home/dot_config/fish/exact_functions/apm-add-skill.fish"))}
 function chezmoi
     if test "$argv[1]" = source-path

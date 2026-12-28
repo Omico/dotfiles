@@ -1,0 +1,21 @@
+{{- /* Return the saved choice when init can keep the config unchanged. */ -}}
+{{- $edit := printf "%s -c %s edit-config" (.chezmoi.executable | shellQuote) (.chezmoi.configFile | shellQuote) -}}
+{{- $next := "For apply or update, retry your original command without --init. Keep all other arguments." -}}
+{{- if and (eq .chezmoi.command "init") (eq (env "DOTFILES_INSTALL") "1") -}}
+  {{- /* The parent shell may lack Homebrew's fish and brew after installation. */ -}}
+  {{- $next = printf "After editing the config, apply all dotfiles.\n  env PATH=%s:\"$PATH\" chezmoi apply" (dir .chezmoi.executable | shellQuote) -}}
+{{- end -}}
+{{- $manual := printf "Set data.environment to external or internal.\n  %s\n%s" $edit $next -}}
+{{- $saved := get .chezmoi.config.data "environment" -}}
+{{- $valid := has $saved (list "external" "internal") -}}
+{{- if has (kindOf $saved) (list "map" "slice") -}}
+  {{- fail (print "Move the data.environment table or array to another key. " $manual) -}}
+{{- else if and .chezmoi.configFile (ne (lower (ext .chezmoi.configFile)) ".toml") -}}
+  {{- fail (print "Automatic initialization requires TOML. " $manual) -}}
+{{- else if and $valid (ne .chezmoi.command "init") -}}
+  {{- $saved -}}
+{{- else if hasKey (.chezmoi.config.env | default dict) "DOTFILES_ENVIRONMENT" -}}
+  {{- fail (printf "Remove DOTFILES_ENVIRONMENT from [env] before selecting data.environment. Edit the config, then retry.\n  %s" $edit) -}}
+{{- else if and $valid (eq $saved (env "DOTFILES_ENVIRONMENT" | default $saved)) -}}
+  {{- $saved -}}
+{{- end -}}

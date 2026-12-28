@@ -44,7 +44,7 @@ class SourceStateTests(unittest.TestCase):
         _ = (self.source / ".chezmoiroot").write_text("home\n")
         self.config = self.root / "config/chezmoi.toml"
         self.config.parent.mkdir()
-        _ = self.config.write_text("")
+        _ = self.config.write_text('[data]\nenvironment = "external"\n')
 
     def run_chezmoi(
         self, *args: str, platform: str = "darwin", codename: str = "noble"
@@ -88,6 +88,7 @@ class SourceStateTests(unittest.TestCase):
         return target
 
     def test_exact_cleanup_is_previewed_and_preserves_other_owners(self):
+        _ = (self.source / "home/dot_apm/apm.environment").write_text("internal\n")
         stale = [
             self.write_target(f".config/{directory}/stale.txt")
             for directory in (
@@ -111,6 +112,7 @@ class SourceStateTests(unittest.TestCase):
         preserved = [
             self.write_target(name)
             for name in (
+                ".apm/apm.environment",
                 ".config/fish/conf.d/apm.fish",
                 ".config/fish/completions/local.fish",
                 ".config/unrelated/local.conf",

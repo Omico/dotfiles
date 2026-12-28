@@ -1,0 +1,51 @@
+{{- if includeTemplate "check-environment-init" . -}}
+  {{- include .chezmoi.configFile -}}
+{{- else -}}
+  {{- $environment := env "DOTFILES_ENVIRONMENT" -}}
+  {{- if not $environment -}}
+    {{- $login := output "sh" "-c" `login=$(GH_PROMPT_DISABLED=1 gh api --hostname github.com user --jq '.login // empty' 2>/dev/null) && printf %s "$login" || :` | trim | lower -}}
+    {{- if not $login -}}
+      {{- $gh := lookPath "gh" | default "gh" | shellQuote -}}
+      {{- $external := "prefix your original command with DOTFILES_ENVIRONMENT=external and keep all arguments." -}}
+      {{- $retry := "retry your original command." -}}
+      {{- if and (eq .chezmoi.command "init") (eq (env "DOTFILES_INSTALL") "1") -}}
+        {{- $installer := `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Omico/dotfiles/main/install)"` -}}
+        {{- $external = printf "run\n  DOTFILES_ENVIRONMENT=external %s" $installer -}}
+        {{- $retry = printf "retry the installer.\n  %s" $installer -}}
+      {{- end -}}
+      {{- fail (printf "Cannot determine the machine environment.\nFor external use, %s\nOr install GitHub CLI if needed and sign in.\n  %s auth login --hostname github.com\nThen %s" $external $gh $retry) -}}
+    {{- end -}}
+    {{- $environment = ternary "internal" "external" (has $login (list "omico" "omico-nova-bot")) -}}
+  {{- else if not (has $environment (list "external" "internal")) -}}
+    {{- fail "Unset DOTFILES_ENVIRONMENT or set it to external or internal, then retry." -}}
+  {{- end -}}
+
+  {{- $config := "" -}}
+  {{- if and .chezmoi.configFile (stat .chezmoi.configFile) -}}
+    {{- $config = include .chezmoi.configFile -}}
+  {{- end -}}
+  {{- /* Preserve the original spelling of [data]. */ -}}
+  {{- $section := "" -}}
+  {{- range $name, $_ := fromToml $config -}}
+    {{- if eq (lower $name) "data" }}{{ $section = $name }}{{ end -}}
+  {{- end -}}
+  {{- if $section -}}
+    {{- /* Edit existing tables with tomlkit. New machines need no Python bootstrap. */ -}}
+    {{- $uv := lookPath "uv" | default (joinPath .chezmoi.homeDir ".local" "bin" "uv") -}}
+    {{- if not (stat $uv) -}}
+      {{- fail (printf "Updating an existing [data] table requires uv. Install uv or set data.environment to external or internal manually.\n  %s -c %s edit-config" (.chezmoi.executable | shellQuote) (.chezmoi.configFile | shellQuote)) -}}
+    {{- end -}}
+    {{- $script := joinPath .chezmoi.sourceDir ".." "scripts" "chezmoi-config.py" -}}
+    {{- output $uv "run" "--quiet" "--script" $script .chezmoi.configFile $section $environment -}}
+  {{- else -}}
+{{ if $config -}}
+{{ $config | trimSuffix "\n" }}
+{{ else -}}
+[edit]
+    command = "cursor"
+    args = ["--wait"]
+{{ end }}
+[data]
+    environment = {{ $environment | quote }}
+{{ end -}}
+{{- end -}}

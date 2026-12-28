@@ -52,7 +52,7 @@ def test_fish_template(
     source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config = tmp_path / "chezmoi.toml"
-    config.touch()
+    _ = config.write_text('[data]\nenvironment = "external"\n')
     # Version probes must not start the user's shell or invoke installed CLIs.
     chezmoi = shutil.which("chezmoi")
     assert chezmoi, "Install chezmoi to render Fish templates"

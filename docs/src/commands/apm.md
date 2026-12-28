@@ -6,9 +6,21 @@ Install and update agent skills with [APM](https://aka.ms/apm-unix).
 
 ## Choose an environment
 
-On first use, `apm-update` or `apm-add-skill` uses the GitHub account from `gh`: `Omico` selects `internal`; other accounts select `external`. If detection fails, choose manually. The selection is saved for later calls.
+APM uses `data.environment`. During initialization, if no explicit choice or valid saved value exists, chezmoi checks the active GitHub CLI account on github.com. `Omico` and `omico-nova-bot` select `internal`. Other accounts select `external`.
 
-To set the environment manually, write `external` or `internal` to `home/dot_apm/apm.environment` in the chezmoi source directory. This selects the corresponding dependency file and keeps additions from `apm.custom.yml`. Unattended commands require a saved selection or successful account detection.
+To switch, run `chezmoi edit-config`. Move any existing table or array at `data.environment` to another key first. Set `data.environment` to `external` or `internal`, then run `chezmoi apply`.
+
+To repair a missing key or invalid scalar in TOML, remove any `DOTFILES_ENVIRONMENT` entry from `[env]`, then run `chezmoi apply --init` or `chezmoi update --init`. For YAML and JSON, use the manual steps above.
+
+Chezmoi renders the Fish configuration with `apm.external.yml` for public skills or `apm.internal.yml` for private Omico skills. Both environments use `apm.base.yml` and keep local additions in `apm.custom.yml`.
+
+Changing the setting does not rebuild `~/.apm/apm.yml`. Open a new Fish session. With APM installed, rebuild the file and preview the update without changing installed skills.
+
+```fish
+__apm-merge-source-config; and __apm-run-global-apm update --dry-run
+```
+
+Review proposed removals before running `apm-update`. It accepts the update plan automatically.
 
 ## `apm`
 

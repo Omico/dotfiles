@@ -1,4 +1,4 @@
-# Vita is installed separately through vita@vita-local, not through APM.
+# Install the Vita plugin separately in Codex.
 dependencies:
   apm:
     - git@github.com:Omico/skills.git

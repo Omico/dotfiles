@@ -174,11 +174,16 @@ end
             source = root / "source"
             source.mkdir()
             _ = shutil.copy2(ROOT / "home/.chezmoiignore.tmpl", source)
+            _ = shutil.copytree(
+                ROOT / "home/.chezmoitemplates", source / ".chezmoitemplates"
+            )
             for script in (ROOT / "home").glob("run_after_*"):
                 purpose = script.name.split("-", 2)[2].split(".")[0]
                 _ = (source / script.name).write_text(f"#!/bin/sh\necho {purpose}\n")
             config = root / "chezmoi.toml"
-            _ = config.write_text('[update]\ncommand = "true"\n')
+            _ = config.write_text(
+                '[data]\nenvironment = "external"\n[update]\ncommand = "true"\n'
+            )
 
             def run(operation: str):
                 return subprocess.check_output(

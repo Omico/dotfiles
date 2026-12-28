@@ -61,6 +61,9 @@ class OnchangeTests(unittest.TestCase):
         _ = shutil.copy(
             ROOT / "home/.chezmoiignore.tmpl", self.source / ".chezmoiignore.tmpl"
         )
+        _ = shutil.copytree(
+            ROOT / "home/.chezmoitemplates", self.source / ".chezmoitemplates"
+        )
         self.helper = self.root / "scripts/android-fish-completions.py"
         self.helper.parent.mkdir(parents=True)
         _ = self.helper.write_text(
@@ -73,7 +76,7 @@ class OnchangeTests(unittest.TestCase):
             + 'target.write_text("# Generated " + os.environ["ANDROID_TEST_VERSION"] + "\\n")\n'
         )
         self.config = self.root / "config.toml"
-        _ = self.config.write_text("")
+        _ = self.config.write_text('[data]\nenvironment = "external"\n')
         self.target = self.destination / ".config/fish/completions/android.fish"
 
     def apply(self, platform: str = "linux", version: str = "1", fail: bool = False):
