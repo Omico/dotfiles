@@ -1,0 +1,23 @@
+[marketplaces.ars]
+ref = "main"
+source = "https://github.com/OmicoDev/ars.git"
+source_type = "git"
+
+[marketplaces.cue]
+ref = "main"
+source = "https://github.com/OmicoDev/cue.git"
+source_type = "git"
+
+[marketplaces.vale]
+ref = "main"
+source = "https://github.com/OmicoDev/vale.git"
+source_type = "git"
+
+[plugins."ars@ars"]
+enabled = true
+
+[plugins."cue@cue"]
+enabled = true
+
+[plugins."vita@vale"]
+enabled = true

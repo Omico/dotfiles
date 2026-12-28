@@ -326,14 +326,40 @@ enabled = true
         self.assertIn(b"unknown=nan", candidate)
         self.assertIn(b"date=1979-05-27T07:32:00Z", candidate)
 
-    def test_checked_in_shared_source_owns_selected_leaves_only(self):
-        shared = (ROOT / "app-settings/codex/settings.shared.toml").read_text()
-        doc = sync.parse(shared.encode())
-        for control in ("settings", "remove", "preserve"):
-            self.assertNotIn(control, doc)
-        owned = cast(Mapping[str, object], doc.unwrap())
-        fields = dict(sync.leaves(owned))
-        self.assertTrue(fields)
+    def test_managed_sources_reject_conflicts_and_control_fields(self):
+        local = sync.parse(b'preserve=[["x"]]')
+        for pair in (
+            (b"x=1", b"x=1"),
+            (b"x=1", b"x.y=1"),
+            (b"x.y=1", b"x=1"),
+            (b"x=1", b"preserve=[]"),
+        ):
+            sources = [sync.parse(text) for text in pair]
+            with self.subTest(sources=pair), self.assertRaises(ValueError):
+                _ = sync.plan(sync.parse(b""), sources, local)
+
+    def test_checked_in_sources_own_selected_leaves_only(self):
+        sources = [
+            sync.parse((ROOT / f"app-settings/codex/settings.{name}.toml").read_bytes())
+            for name in ("shared", "internal")
+        ]
+        shared, internal = (source.unwrap() for source in sources)
+        for marketplace, plugin in (
+            ("ars", "ars@ars"),
+            ("cue", "cue@cue"),
+            ("vale", "vita@vale"),
+        ):
+            self.assertNotIn(marketplace, shared["marketplaces"])
+            self.assertTrue(internal["marketplaces"][marketplace]["source"])
+            self.assertNotIn(plugin, shared["plugins"])
+            self.assertIs(internal["plugins"][plugin]["enabled"], True)
+        self.assertNotIn("apps", internal)
+        self.assertNotIn("promptfoo@promptfoo", internal["plugins"])
+        self.assertIs(shared["plugins"]["promptfoo@promptfoo"]["enabled"], True)
+
+        fields = {
+            key: value for source in sources for key, value in sync.leaves(source)
+        }
         expected_apps = {
             ("apps", f"connector_openai_{app}", "enabled")
             for app in ("hotline", "safety_settings", "wallet")
@@ -341,13 +367,11 @@ enabled = true
         self.assertEqual({path for path in fields if path[0] == "apps"}, expected_apps)
         for path in expected_apps:
             self.assertIs(fields[path], False)
-        self.assertIs(fields[("plugins", "promptfoo@promptfoo", "enabled")], True)
-        self.assertFalse(
-            {"hooks", "projects", "model_providers", "skills"}
-            & {path[0] for path in fields}
-        )
+
+        local_tables = {"hooks", "projects", "model_providers", "skills"}
         runtime_leaves = {"trusted_hash", "last_revision", "last_updated"}
         for path, value in fields.items():
+            self.assertNotIn(path[0], local_tables)
             self.assertNotIn("/Users/", str(value))
             self.assertNotIn("127.0.0.1", str(value))
             self.assertFalse(runtime_leaves & set(path))
@@ -363,7 +387,7 @@ command = "keep-mcp"
 [plugins."local-only@local"]
 enabled = false
 """
-        candidate, _ = self.merge(live, shared)
+        candidate, _ = sync.plan(sync.parse(live.encode()), sources, sync.parse(b""))
         parsed = sync.parse(candidate).unwrap()
         self.assertIn(b"# local", candidate)
         self.assertEqual(parsed["local_only"], 1)
@@ -473,6 +497,7 @@ class CliTests(unittest.TestCase):
         _ = shutil.copyfile(ROOT / "app-settings/codex/apply.py", self.helper)
         self.shared = sources / "settings.shared.toml"
         _ = self.shared.write_text('model="new"\n')
+        self.internal = sources / "settings.internal.toml"
         self.instructions = sources / "developer-instructions.txt"
         _ = self.instructions.write_text("Check the result.\n")
         self.live = self.home / "runtime/config.toml"
@@ -486,24 +511,26 @@ class CliTests(unittest.TestCase):
             check=check,
         )
 
-    def test_dry_run_and_noop_do_not_write(self):
-        _ = self.apply("--dry-run")
+    def test_external_and_dry_run_leave_unmanaged_files_alone(self):
+        args = ("--environment", "external")
+        _ = self.internal.write_text("invalid TOML")
+        _ = self.apply(*args, "--dry-run")
         self.assertFalse(self.live.parent.exists())
-        _ = self.apply()
+        _ = self.apply(*args)
         self.assertEqual(
             sync.parse(self.live.read_bytes()),
             {"model": "new", "developer_instructions": self.instructions.read_text()},
         )
         before = sync.identity(self.live.stat())
-        _ = self.apply()
+        _ = self.apply(*args)
         self.assertEqual(before, sync.identity(self.live.stat()))
         backups = self.live.parent / "settings-sync-backups"
         self.assertFalse(backups.exists())
         _ = self.shared.write_text('model="changed"\n')
-        _ = self.apply("--dry-run")
+        _ = self.apply(*args, "--dry-run")
         self.assertEqual(before, sync.identity(self.live.stat()))
         self.assertFalse(backups.exists())
-        _ = self.apply()
+        _ = self.apply(*args)
         self.assertEqual(sync.parse(self.live.read_bytes())["model"], "changed")
         (backup,) = backups.iterdir()
         self.assertEqual(sync.parse(backup.read_bytes())["model"], "new")
@@ -511,32 +538,34 @@ class CliTests(unittest.TestCase):
     def test_checked_in_instructions_apply_verbatim(self):
         sources = ROOT / "app-settings/codex"
         self.helper = sources / "apply.py"
-        result = self.apply(check=False)
+        result = self.apply("--environment", "external", check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         live = tomllib.loads(self.live.read_text())
         expected = (sources / "developer-instructions.txt").read_bytes().decode("utf-8")
         self.assertEqual(live["developer_instructions"], expected)
 
     def test_instructions_only_edit_round_trips_and_reapplies_without_writes(self):
-        _ = self.apply()
+        args = ("--environment", "internal")
+        _ = self.internal.write_text("private.x=1\n")
+        _ = self.apply(*args)
         original = tomllib.loads(self.live.read_text())
         self.assertEqual(
             original["developer_instructions"], self.instructions.read_text()
         )
         text = 'Use """quotes""" and C:\\tools.\r\n[example]\nkey = "✓"\n'
         _ = self.instructions.write_bytes(text.encode())
-        _ = self.apply()
+        _ = self.apply(*args)
         self.assertEqual(
             tomllib.loads(self.live.read_text()),
             {**original, "developer_instructions": text},
         )
         before = sync.identity(self.live.stat())
-        _ = self.apply()
+        _ = self.apply(*args)
         self.assertEqual(before, sync.identity(self.live.stat()))
 
     def test_duplicate_instruction_source_fails_before_writing(self):
         _ = self.shared.write_text('developer_instructions="duplicate"\n')
-        result = self.apply(check=False)
+        result = self.apply("--environment", "external", check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("developer_instructions", result.stderr)
         self.assertFalse(self.live.parent.exists())
@@ -545,14 +574,48 @@ class CliTests(unittest.TestCase):
         local = self.home / ".config/codex-settings/settings.local.toml"
         local.parent.mkdir(parents=True)
         _ = local.write_text('preserve=[["developer_instructions"]]\n')
-        _ = self.apply()
+        _ = self.apply("--environment", "external")
         self.assertNotIn("developer_instructions", sync.parse(self.live.read_bytes()))
         _ = self.live.write_text('developer_instructions="local"\n')
-        _ = self.apply()
+        _ = self.apply("--environment", "external")
         self.assertEqual(
             sync.parse(self.live.read_bytes()),
             {"model": "new", "developer_instructions": "local"},
         )
+
+    def test_internal_honors_preserve_and_external_releases_internal_fields(self):
+        _ = self.internal.write_text("private.x=1\nprivate.y=2\nprivate.z=3\n")
+        local = self.home / ".config/codex-settings/settings.local.toml"
+        local.parent.mkdir(parents=True)
+        _ = local.write_text('preserve=[["private","y"], ["private","z"]]\n')
+        self.live.parent.mkdir()
+        _ = self.live.write_text("private.y=9\n")
+        _ = self.apply("--environment", "internal")
+        expected = {
+            "model": "new",
+            "private": {"x": 1, "y": 9},
+            "developer_instructions": self.instructions.read_text(),
+        }
+        self.assertEqual(sync.parse(self.live.read_bytes()), expected)
+
+        _ = self.internal.write_text("private.x=4\n")
+        _ = self.shared.write_text('model="changed"\n')
+        _ = self.apply("--environment", "external")
+        self.assertEqual(
+            sync.parse(self.live.read_bytes()), {**expected, "model": "changed"}
+        )
+
+    def test_invalid_selection_or_missing_internal_source_fails_before_writing(self):
+        for args, reason in (
+            ((), "--environment"),
+            (("--environment", "home"), "--environment"),
+            (("--environment", "internal"), "settings.internal.toml"),
+        ):
+            with self.subTest(args=args):
+                result = self.apply(*args, check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reason, result.stderr)
+                self.assertFalse(self.live.parent.exists())
 
 
 if __name__ == "__main__":

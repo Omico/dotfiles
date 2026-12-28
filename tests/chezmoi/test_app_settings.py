@@ -46,7 +46,7 @@ class AppSettingsTests(unittest.TestCase):
         _ = (self.source / "zed/settings.shared.json").write_text('{"managed": true}')
         _ = (self.source / "zed/settings.ignored.json").write_text('["local"]')
         self.config = self.home / "chezmoi.toml"
-        _ = self.config.write_text("")
+        _ = self.config.write_text('[data]\nenvironment = "internal"\n')
         _ = (self.home / "uv-stub").write_text(
             '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/uv-args"\nexit "$UV_RUN_STATUS"\n'
         )
@@ -113,19 +113,22 @@ end
             {"managed": True},
         )
 
-    def test_codex_installs_uv_once_and_forwards_helper_path(self):
-        for _ in range(2):
+    def test_codex_installs_uv_once_and_forwards_the_current_environment(self):
+        for environment in ("external", "internal"):
+            _ = self.config.write_text(f'[data]\nenvironment = "{environment}"\n')
             result = self.run_hook("codex")
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                (self.home / "uv-args").read_text().splitlines(),
+                [
+                    "run",
+                    "--script",
+                    str(self.source / "codex/apply.py"),
+                    "--environment",
+                    environment,
+                ],
+            )
         self.assertEqual((self.home / "install-calls").read_text(), "install\n")
-        self.assertEqual(
-            (self.home / "uv-args").read_text().splitlines(),
-            [
-                "run",
-                "--script",
-                str(self.source / "codex/apply.py"),
-            ],
-        )
 
     def test_codex_install_and_helper_failures_propagate(self):
         result = self.run_hook("codex", install_status=7)

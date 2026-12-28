@@ -6,7 +6,7 @@ Install and update agent skills with [APM](https://aka.ms/apm-unix).
 
 ## Choose an environment
 
-APM uses `data.environment`. During initialization, if no explicit choice or valid saved value exists, chezmoi checks the active GitHub CLI account on github.com. `Omico` and `omico-nova-bot` select `internal`. Other accounts select `external`.
+APM and Codex share `data.environment`. During initialization, if no explicit choice or valid saved value exists, chezmoi checks the active GitHub CLI account on github.com. `Omico` and `omico-nova-bot` select `internal`. Other accounts select `external`.
 
 To switch, run `chezmoi edit-config`. Move any existing table or array at `data.environment` to another key first. Set `data.environment` to `external` or `internal`, then run `chezmoi apply`.
 

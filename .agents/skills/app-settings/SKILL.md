@@ -18,7 +18,7 @@ Resolve `app-settings/`, `home/`, and `docs/` from the repository root. Edit `ap
 Read the matching reference before editing or applying settings.
 
 - [Code/Cursor](references/vscode-based.md) — ownership and merge behavior.
-- [Codex](references/codex.md) — TOML fields and machine overrides.
+- [Codex](references/codex.md) — TOML fields, internal overlay, and machine overrides.
 - [Zed](references/zed.md) — portable settings and ignored integrations.
 
 For new apps, identify the live target, source owner, exclusions, and lifecycle script first.

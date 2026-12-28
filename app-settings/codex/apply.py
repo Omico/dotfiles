@@ -226,22 +226,28 @@ def main():
         action="store_true",
         help="Validate and list changes without writing",
     )
+    _ = parser.add_argument(
+        "--environment",
+        required=True,
+        choices=("external", "internal"),
+        help="Machine environment from chezmoi data",
+    )
     args = parser.parse_args()
     directory = Path(__file__).resolve().parent
-    shared_path = directory / "settings.shared.toml"
+    sources = [directory / "settings.shared.toml"]
+    if args.environment == "internal":
+        sources.append(directory / "settings.internal.toml")
     local_path = Path.home() / ".config/codex-settings/settings.local.toml"
     codex_home = Path(
         os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))
     ).expanduser()
     live_path = codex_home / "config.toml"
+    inputs = [(path, read(path)) for path in sources]
+    managed: list[Mapping[str, object]] = [parse(data) for _, (data, _) in inputs]
     instructions_path = directory / "developer-instructions.txt"
-    shared = read(shared_path)
     instructions = read(instructions_path)
-    inputs = [(shared_path, shared), (instructions_path, instructions)]
-    managed: list[Mapping[str, object]] = [
-        parse(shared[0]),
-        {"developer_instructions": instructions[0].decode("utf-8")},
-    ]
+    inputs.append((instructions_path, instructions))
+    managed.append({"developer_instructions": instructions[0].decode("utf-8")})
     local = read(local_path, optional=True)
     snapshot = read(live_path, optional=True)
     candidate, changed = plan(parse(snapshot[0]), managed, parse(local[0]))

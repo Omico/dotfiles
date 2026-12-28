@@ -2,5 +2,5 @@
 #!/usr/bin/env fish
 
 set -l settings_dir {{ joinPath .chezmoi.sourceDir ".." "app-settings" | clean | replace "\\" "\\\\" | replace "'" "\\'" | squote }}
-uv run --script "$settings_dir/codex/apply.py"; or exit $status
+uv run --script "$settings_dir/codex/apply.py" --environment {{ includeTemplate "environment" . | quote }}; or exit $status
 {{ end -}}

@@ -63,23 +63,8 @@ global = "zed"
 [feedback]
 enabled = false
 
-[marketplaces.ars]
-ref = "main"
-source = "https://github.com/OmicoDev/ars.git"
-source_type = "git"
-
-[marketplaces.cue]
-ref = "main"
-source = "https://github.com/OmicoDev/cue.git"
-source_type = "git"
-
 [marketplaces.drawio]
 source = "https://github.com/jgraph/drawio-mcp.git"
-source_type = "git"
-
-[marketplaces.vale]
-ref = "main"
-source = "https://github.com/OmicoDev/vale.git"
 source_type = "git"
 
 [mcp_servers.agent-skills]
@@ -91,9 +76,6 @@ command = "npx"
 
 [mcp_servers.openaiDeveloperDocs]
 url = "https://developers.openai.com/mcp"
-
-[plugins."ars@ars"]
-enabled = true
 
 [plugins."browser@openai-bundled"]
 enabled = true
@@ -109,9 +91,6 @@ enabled = true
 
 [plugins."creative-production@openai-curated-remote"]
 enabled = false
-
-[plugins."cue@cue"]
-enabled = true
 
 [plugins."documents@openai-primary-runtime"]
 enabled = true
@@ -138,9 +117,6 @@ enabled = true
 enabled = true
 
 [plugins."visualize@openai-bundled"]
-enabled = true
-
-[plugins."vita@vale"]
 enabled = true
 
 [sandbox_workspace_write]

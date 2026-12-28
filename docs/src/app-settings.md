@@ -38,11 +38,13 @@ Invalid encoding, raw NUL bytes, invalid JSONC, symlinks, and non-regular inputs
 
 Edit Codex-specific instructions only in `app-settings/codex/developer-instructions.txt`, then run `chezmoi apply`. Apply sets the root `developer_instructions` string to the full UTF-8 text, including line breaks. Keep shared agent rules in `home/dot_agents/AGENTS.md`.
 
+Apply always reads the shared TOML and plain text instructions. For the `internal` [machine environment](./commands/apm.md#choose-an-environment), it also reads `app-settings/codex/settings.internal.toml` for internal marketplaces and plugin preferences. Each leaf belongs to at most one file.
+
 Each selected leaf overrides its live field. Arrays replace as a unit. Empty tables own no fields. Selected marketplace, MCP server, and plugin tables follow the same leaf ownership. Unselected sibling fields and unselected marketplace, MCP, and plugin entries keep their live values.
 
 Providers, credentials, project trust, hooks, projects, comments, unknown fields, and runtime state stay local or APM-managed. Plugin tables select enablement. Installation stays local. Overlapping paths and table/scalar conflicts fail.
 
-The lifecycle script invokes `app-settings/codex/apply.py` through the existing uv wrapper, which installs uv on first use. Application shutdown is not required.
+The lifecycle script passes `--environment external` or `--environment internal` to `app-settings/codex/apply.py`. The uv wrapper installs uv on first use. Codex can stay open.
 
 ### Keep machine preferences
 
@@ -58,7 +60,7 @@ To keep local instructions, add `["developer_instructions"]` to `preserve`. The 
 
 ### Release preferences
 
-Deleting a shared assignment releases ownership and retains the live value.
+Removing an assignment from either TOML file stops future updates to that leaf and keeps its current value. Switching to `external` releases all internal leaves in the same way. Previously enabled plugins can remain enabled.
 
 ### Recovery
 
