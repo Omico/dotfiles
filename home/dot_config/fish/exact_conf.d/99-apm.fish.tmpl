@@ -6,8 +6,7 @@ set -g __apm_yq_merge_expr '
   select(fileIndex == 1) as $environment |
   select(fileIndex == 2) as $custom |
   $base |
-  .dependencies.apm = ((($base.dependencies.apm // []) + ($environment.dependencies.apm // []) + ($custom.dependencies.apm // [])) | unique | sort) |
-  .dependencies.mcp = ((($base.dependencies.mcp // []) + ($environment.dependencies.mcp // []) + ($custom.dependencies.mcp // [])))
+  .dependencies.apm = ((($base.dependencies.apm // []) + ($environment.dependencies.apm // []) + ($custom.dependencies.apm // [])) | unique | sort)
 '
 
 function __apm-run-global-apm
