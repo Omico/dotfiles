@@ -31,8 +31,3 @@ dependencies:
     - slidevjs/slidev/skills/slidev
     - vercel-labs/agent-skills/skills/web-design-guidelines
     - vuejs-ai/skills/skills/vue-best-practices
-  mcp:
-    - name: agent-skills
-      registry: false
-      transport: http
-      url: https://agentskills.io/mcp
