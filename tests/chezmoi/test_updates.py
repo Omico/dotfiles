@@ -1,6 +1,8 @@
 """Verify rendered update scripts propagate failures to chezmoi."""
 
+import json
 import os
+import plistlib
 import shlex
 import shutil
 import subprocess
@@ -8,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -501,7 +504,7 @@ class SccacheAgentTests(unittest.TestCase):
                 + "<string>/usr/bin/env</string><string>sccache</string>\n"
                 + "</array>\n"
                 + "<key>EnvironmentVariables</key><dict>\n"
-                + f"<key>PATH</key><string>{plist_path}</string>\n"
+                + f"<key>PATH</key><string>{escape(plist_path)}</string>\n"
                 + "<key>SCCACHE_START_SERVER</key><string>1</string>\n"
                 + "<key>SCCACHE_NO_DAEMON</key><string>1</string>\n"
                 + "<key>SCCACHE_IDLE_TIMEOUT</key><string>0</string>\n"
@@ -559,6 +562,62 @@ class SccacheAgentTests(unittest.TestCase):
             )
             calls = root / "calls"
             return result, calls.read_text().splitlines() if calls.exists() else []
+
+    def test_shell_path_changes_do_not_change_the_launch_agent(self):
+        with tempfile.TemporaryDirectory(prefix="sccache-path-") as directory:
+            root = Path(directory)
+            config = root / "chezmoi.toml"
+            _ = config.write_text("")
+            home = root / "Home & User"
+            template = ROOT / "home/Library/LaunchAgents/me.omico.sccache.plist.tmpl"
+            paths: list[str] = []
+            for shell_path in (
+                "/tmp/fnm_multishells/one/bin:/usr/bin",
+                "/tmp/codex/tmp/two:/opt/homebrew/bin:/bin",
+            ):
+                result = subprocess.run(
+                    [
+                        str(CHEZMOI),
+                        "--source",
+                        str(ROOT),
+                        "--config",
+                        str(config),
+                        "--override-data",
+                        json.dumps({"chezmoi": {"homeDir": str(home)}}),
+                        "execute-template",
+                        "--file",
+                        str(template),
+                    ],
+                    env={**os.environ, "PATH": shell_path},
+                    capture_output=True,
+                    check=True,
+                )
+                plist = plistlib.loads(result.stdout)
+                path = plist["EnvironmentVariables"]["PATH"]
+                assert isinstance(path, str)
+                paths.append(path)
+            self.assertEqual(
+                paths[0].split(":"),
+                [
+                    str(home / ".cargo/bin"),
+                    str(home / ".local/bin"),
+                    "/opt/homebrew/bin",
+                    "/usr/local/bin",
+                    "/usr/bin",
+                    "/bin",
+                    "/usr/sbin",
+                    "/sbin",
+                ],
+            )
+            self.assertEqual(paths[0], paths[1])
+            result, calls = self.run_agent(
+                loaded=True, loaded_path=paths[0], plist_path=paths[1]
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(
+                any("bootout" in call or "bootstrap" in call for call in calls)
+            )
+            self.assertNotIn("sccache --stop-server", calls)
 
     def test_loaded_job_reloads_when_the_plist_path_differs(self):
         result, calls = self.run_agent(

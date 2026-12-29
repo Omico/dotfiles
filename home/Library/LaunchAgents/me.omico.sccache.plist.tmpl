@@ -12,7 +12,7 @@
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>{{ env "PATH" | html }}</string>
+        <string>{{ .chezmoi.homeDir | html }}/.cargo/bin:{{ .chezmoi.homeDir | html }}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>SCCACHE_START_SERVER</key>
         <string>1</string>
         <key>SCCACHE_NO_DAEMON</key>
