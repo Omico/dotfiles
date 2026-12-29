@@ -33,7 +33,7 @@ Start at the band's lowest number. Splitting a script preserves its priority: in
 
 ## Execution
 
-- **Frequency:** Recurring scripts run on each matching application; `once` runs content without a successful record; `onchange` runs new or changed rendered content. Renaming alone does not rerun successful `once` content, nor does reverting to previously successful content. See [chezmoi script behavior](https://www.chezmoi.io/user-guide/use-scripts-to-perform-actions/).
+- **Frequency:** Recurring scripts run on each matching application. `once` skips any content that has already run successfully, even after a rename or revert. `onchange` tracks the last successful rendered content by target name. Changing the target name can rerun an unchanged script. See [chezmoi script behavior](https://www.chezmoi.io/user-guide/use-scripts-to-perform-actions/).
 - **Recovery:** Scripts must tolerate retries and repeated execution. Consumers check required state even when prerequisite scripts are skipped.
 - **Default shell:** The setup script reads the account's login shell with `dscl` on macOS or `getent` on Linux. It registers Fish in `/etc/shells` when missing and calls `chsh` only when the account uses another shell. Account lookup and shell registry failures stop setup so chezmoi can retry.
 - **Updates:** Homebrew, Node.js, Pi, pnpm, Python, Rust, APT, Snap, and 7-Zip Zstandard updates return a nonzero status when an update step fails, so `chezmoi update` reports the failure. Node.js, Pi, pnpm, and Snap updates are skipped when their tools are absent.
@@ -62,7 +62,9 @@ During `chezmoi update`, `run_after_90-update-pnpm.fish` skips pnpm if no execut
 
 ## macOS configuration
 
-The former root `macos` script is now part of `chezmoi apply`, split into macOS-only scripts. Each uses `onchange` so unchanged successful setup does not repeat. Changing the script or its hashed helper inputs reruns that setup; manually changing a system preference does not trigger it.
+`chezmoi apply` checks all four scripts below for pending changes. During `chezmoi update`, `home/.chezmoiignore.tmpl` excludes the preferences and Terminal scripts by target name. Pending SSH and Touch ID setup still runs.
+
+All four scripts use `onchange`. Changes to a script or its hashed inputs trigger setup again. Manually changing a system preference does not.
 
 - **Preferences:** `run_onchange_after_30-darwin-preferences.fish.tmpl` configures Finder, Dock, automatic updates, and mouse behavior. It closes System Settings when a graphical session is available before writing preferences. Some settings take effect after the application restarts or the user logs in again.
 - **SSH:** `run_onchange_after_30-darwin-ssh.fish.tmpl` enables Remote Login with `sudo systemsetup -setremotelogin on`, then verifies that Remote Login reports `On`. Existing access restrictions remain in place. The terminal running chezmoi needs Full Disk Access to change Remote Login. Command failures or a disabled result fail setup so the next apply retries. See [Apple's systemsetup reference](https://support.apple.com/guide/remote-desktop/apd95406b8d/mac).

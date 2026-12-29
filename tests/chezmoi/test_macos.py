@@ -77,15 +77,16 @@ class MacosTests(unittest.TestCase):
             _ = (self.home_source / name).write_text(
                 script.replace("/etc/pam.d", str(self.pam))
             )
-        templates = self.home_source / ".chezmoitemplates"
-        templates.mkdir()
-        _ = shutil.copy(
-            ROOT / "home/.chezmoitemplates/installer-workdir.fish", templates
+        _ = shutil.copytree(
+            ROOT / "home/.chezmoitemplates", self.home_source / ".chezmoitemplates"
         )
+        _ = shutil.copy(ROOT / "home/.chezmoiignore.tmpl", self.home_source)
         _ = shutil.copytree(ROOT / "macos", self.source / "macos")
         _ = (self.source / ".chezmoiroot").write_text("home\n")
         self.config = self.root / "config.toml"
-        _ = self.config.write_text("")
+        _ = self.config.write_text(
+            '[data]\nenvironment = "external"\n[update]\ncommand = "/usr/bin/true"\n'
+        )
         self.binaries = self.root / "bin"
         self.binaries.mkdir()
         (self.binaries / "fish").symlink_to(str(FISH))
@@ -407,6 +408,41 @@ class MacosTests(unittest.TestCase):
         self.assertEqual(result.returncode, 7, result.stderr)
         self.assertEqual(target.read_bytes(), b"# Preserve me\n")
         self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_update_defers_only_gui_setup_until_explicit_apply(self):
+        _ = (self.home_source / "run_after_90-update-fixture.fish").write_text(
+            "#!/usr/bin/env fish\necho maintenance\n"
+        )
+        self.env["FAIL_STEP"] = "osascript"
+        result = self.chezmoi("update")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("maintenance", result.stdout)
+        calls = self.calls()
+        self.assertIn(["sudo", "systemsetup", "-getremotelogin"], calls)
+        self.assertTrue((self.pam / "sudo_local").is_file())
+        self.assertFalse(
+            any(call[0] in ("osascript", "defaults", "pkill") for call in calls)
+        )
+
+        self.clear_calls()
+        result = self.chezmoi("apply")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(any(call[0] == "osascript" for call in self.calls()))
+
+        self.clear_calls()
+        self.env["FAIL_STEP"] = ""
+        result = self.chezmoi("apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            [Path(call[1]).name for call in self.calls() if call[0] == "osascript"],
+            ["close-system-settings.applescript", "terminal-theme.applescript"],
+        )
+
+        self.clear_calls()
+        for command in ("update", "apply"):
+            result = self.chezmoi(command)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.calls(), [])
 
     def test_failed_gui_setup_retries_and_resource_changes_trigger_only_its_consumer(
         self,
