@@ -5,14 +5,9 @@
     <key>Label</key>
     <string>me.omico.sccache</string>
     <key>ProgramArguments</key>
-    <array>
-        <string>/usr/bin/env</string>
-        <string>sccache</string>
-    </array>
+    <array/>
     <key>EnvironmentVariables</key>
     <dict>
-        <key>PATH</key>
-        <string>{{ env "PATH" | html }}</string>
         <key>SCCACHE_START_SERVER</key>
         <string>1</string>
         <key>SCCACHE_NO_DAEMON</key>
@@ -26,7 +21,5 @@
     <true/>
     <key>ThrottleInterval</key>
     <integer>5</integer>
-    <key>StandardErrorPath</key>
-    <string>{{ .chezmoi.homeDir | html }}/Library/Logs/sccache.log</string>
 </dict>
 </plist>

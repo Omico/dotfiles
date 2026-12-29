@@ -1,99 +1,62 @@
 {{ if eq .chezmoi.os "darwin" -}}
 #!/usr/bin/env fish
 
-function __sccache_loaded_job_matches
-    set -l plist $argv[1]
-    set -l lines $argv[2..]
-    test -f "$plist"; or return 1
-
-    set -l section ""
-    set -l saw_path 0
-    set -l loaded_path ""
-    set -l loaded_start ""
-    set -l loaded_nodaemon ""
-    set -l loaded_idle ""
-    set -l loaded_stderr ""
-    set -l loaded_args
-    for line in $lines
-        set -l trimmed (string trim -- "$line")
-        if test -z "$trimmed"
-            continue
-        end
-        if string match -q -- "environment = {" "$trimmed"
-            set section environment
-            continue
-        end
-        if string match -q -- "arguments = {" "$trimmed"
-            set section arguments
-            continue
-        end
-        if string match -q -- "}" "$trimmed"
-            set section ""
-            continue
-        end
-        if string match -q -r '^stderr path = ' -- "$trimmed"
-            set loaded_stderr (string replace -r '^stderr path = ' '' -- "$trimmed")
-        end
-        switch "$section"
-            case environment
-                set -l pair (string match -r -- '^(.+) => (.*)$' "$trimmed")
-                if test $status -ne 0
-                    continue
-                end
-                switch (string trim -- $pair[2])
-                    case PATH
-                        set loaded_path $pair[3]
-                        set saw_path 1
-                    case SCCACHE_START_SERVER
-                        set loaded_start $pair[3]
-                    case SCCACHE_NO_DAEMON
-                        set loaded_nodaemon $pair[3]
-                    case SCCACHE_IDLE_TIMEOUT
-                        set loaded_idle $pair[3]
-                end
-            case arguments
-                set -a loaded_args "$trimmed"
-        end
+# Match the exact section header so inherited and default environments stay separate.
+function __sccache_job_section --argument-names name
+    set -l start (contains -i -- "$name = {" $argv); or return 1
+    for line in $argv[(math $start + 1)..]
+        test "$line" = '}'; and return 0
+        printf '%s\n' "$line"
     end
-
-    set -l expected_args
-    set -l index 0
-    while true
-        set -l expected (plutil -extract "ProgramArguments.$index" raw -o - "$plist" 2>/dev/null)
-        if test $status -ne 0
-            break
-        end
-        set -a expected_args (string trim -- "$expected")
-        set index (math $index + 1)
-    end
-    test (count $expected_args) -gt 0; or return 1
-    test (count $expected_args) -eq (count $loaded_args); or return 1
-    set index 1
-    while test $index -le (count $expected_args)
-        test "$expected_args[$index]" = "$loaded_args[$index]"; or return 1
-        set index (math $index + 1)
-    end
-
-    set -l expected_stderr (plutil -extract StandardErrorPath raw -o - "$plist" 2>/dev/null)
-    or return 1
-    test (string trim -- "$expected_stderr") = "$loaded_stderr"; or return 1
-
-    test "$saw_path" -eq 1; or return 1
-    set -l expected_path (plutil -extract EnvironmentVariables.PATH raw -o - "$plist" 2>/dev/null)
-    or return 1
-    test (string trim -- "$expected_path") = "$loaded_path"; or return 1
-    set -l expected_start (plutil -extract EnvironmentVariables.SCCACHE_START_SERVER raw -o - "$plist" 2>/dev/null)
-    or return 1
-    set -l expected_nodaemon (plutil -extract EnvironmentVariables.SCCACHE_NO_DAEMON raw -o - "$plist" 2>/dev/null)
-    or return 1
-    set -l expected_idle (plutil -extract EnvironmentVariables.SCCACHE_IDLE_TIMEOUT raw -o - "$plist" 2>/dev/null)
-    or return 1
-    test (string trim -- "$expected_start") = "$loaded_start"; or return 1
-    test (string trim -- "$expected_nodaemon") = "$loaded_nodaemon"; or return 1
-    test (string trim -- "$expected_idle") = "$loaded_idle"; or return 1
+    return 1
 end
 
-command -q sccache; or exit 0
+function __sccache_loaded_job_matches --argument-names plist executable stderr_path
+    test (count $argv) -gt 3; or return 1
+    set -l lines (string trim -- $argv[4..])
+    contains -- "program = $executable" $lines; or return 1
+    contains -- "stderr path = $stderr_path" $lines; or return 1
+
+    set -l args (__sccache_job_section arguments $lines); or return 1
+    test (count $args) -eq 1; or return 1
+    test "$args[1]" = "$executable"; or return 1
+
+    set -l environment (__sccache_job_section environment $lines); or return 1
+    # A failed plist read must stop the script before it unloads the running job.
+    set -l keys (plutil -extract EnvironmentVariables raw "$plist"); or exit $status
+    for key in $keys
+        set -l value (plutil -extract "EnvironmentVariables.$key" raw "$plist"); or exit $status
+        contains -- "$key => $value" $environment; or return 1
+    end
+end
+
+# Rust maintenance runs in a separate shell and may have just installed sccache.
+fish_add_path --path "$HOME/.cargo/bin"
+set -l executable (command -s sccache); or exit 0
+if not string match -q '/*' -- "$executable"
+    set executable "$PWD/$executable"
+end
+
+set -l label me.omico.sccache
+set -l agents "$HOME/Library/LaunchAgents"
+set -l plist "$agents/$label.plist"
+set -l stderr_path "$HOME/Library/Logs/sccache.log"
+if test -d "$plist"
+    echo "Cannot install the sccache LaunchAgent at $plist because it is a directory." >&2
+    exit 1
+end
+mkdir -p "$agents" "$HOME/Library/Logs"; or exit $status
+
+# Prepare the login job even when there is no graphical session.
+set -l pending (mktemp "$agents/.$label.XXXXXX"); or exit $status
+function __sccache_cleanup --on-event fish_exit --inherit-variable pending
+    rm -f -- "$pending"
+end
+plutil -insert ProgramArguments.0 -string "$executable" -o "$pending" "$CHEZMOI_SOURCE_DIR/../macos/$label.plist"; or exit $status
+plutil -insert StandardErrorPath -string "$stderr_path" "$pending"; or exit $status
+if not cmp -s "$pending" "$plist"
+    mv -f "$pending" "$plist"; or exit $status
+end
 
 set -l domain gui/(id -u)
 if not launchctl print "$domain" >/dev/null 2>&1
@@ -101,21 +64,13 @@ if not launchctl print "$domain" >/dev/null 2>&1
     exit 0
 end
 
-set -l label me.omico.sccache
-set -l plist "$HOME/Library/LaunchAgents/$label.plist"
 set -l service "$domain/$label"
-set -l loaded_output (launchctl print "$service" 2>/dev/null)
-set -l loaded_status $status
-if test $loaded_status -eq 0
-    if __sccache_loaded_job_matches "$plist" $loaded_output
-        exit 0
-    end
+if set -l loaded_output (launchctl print "$service" 2>/dev/null)
+    __sccache_loaded_job_matches "$plist" "$executable" "$stderr_path" $loaded_output; and exit 0
     launchctl bootout "$service"; or exit $status
 end
 
-mkdir -p "$HOME/Library/Logs"; or exit $status
-
 # Release the listener if a client previously started a standalone server.
-command sccache --stop-server >/dev/null 2>&1
-exec launchctl bootstrap "$domain" "$plist"
+"$executable" --stop-server >/dev/null 2>&1
+launchctl bootstrap "$domain" "$plist"; or exit $status
 {{ end -}}

@@ -1,6 +1,7 @@
 """Verify rendered update scripts propagate failures to chezmoi."""
 
 import os
+import plistlib
 import shlex
 import shutil
 import subprocess
@@ -438,173 +439,193 @@ esac
 
 @unittest.skipUnless(FISH and CHEZMOI, "fish and chezmoi are required")
 class SccacheAgentTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(
+            tempfile.TemporaryDirectory(prefix="sccache-agent-")
+        )
+        self.home = Path(directory).resolve()
+        self.bin = self.home / "Tools & Utilities"
+        self.bin.mkdir()
+        for name in ("id", "mkdir", "plutil", "mktemp", "mv", "rm", "cmp"):
+            binary = shutil.which(name)
+            if binary is None:
+                self.skipTest(f"{name} is required")
+            (self.bin / name).symlink_to(binary)
+
+        self.program = self.bin / "sccache"
+        self.program.write_text('#!/bin/sh\necho "$0 $*" >> "$HOME/calls"\n')
+        self.program.chmod(0o755)
+        launchctl = self.bin / "launchctl"
+        launchctl.write_text(
+            """#!/bin/sh
+case "$1" in
+    print)
+        case "$2" in
+            */me.omico.sccache) /bin/cat "$HOME/job" ;;
+            *) exit "${DOMAIN_STATUS:-0}" ;;
+        esac ;;
+    bootout) echo "$*" >> "$HOME/calls"; exit "${BOOTOUT_STATUS:-0}" ;;
+    bootstrap) echo "$*" >> "$HOME/calls"; exit "${BOOTSTRAP_STATUS:-0}" ;;
+    *) exit 1 ;;
+esac
+"""
+        )
+        launchctl.chmod(0o755)
+        config = self.home / "chezmoi.toml"
+        config.touch()
+        self.script = render_script(
+            ROOT / "home/run_after_91-apply-sccache.fish.tmpl",
+            config,
+            {"chezmoi": {"os": "darwin", "homeDir": str(self.home)}},
+        )
+        self.plist = self.home / "Library/LaunchAgents/me.omico.sccache.plist"
+        self.stderr = self.home / "Library/Logs/sccache.log"
+        domain = f"gui/{os.getuid()}"
+        self.bootout = f"bootout {domain}/me.omico.sccache"
+        self.bootstrap = f"bootstrap {domain} {self.plist}"
+        self.stop = f"{self.program} --stop-server"
+        self.job = f"""{domain}/me.omico.sccache = {{
+    program = {self.program}
+    arguments = {{
+        {self.program}
+    }}
+    stderr path = {self.stderr}
+    inherited environment = {{
+        SCCACHE_IDLE_TIMEOUT => 0
+    }}
+    default environment = {{
+        PATH => /usr/bin:/bin
+    }}
+    environment = {{
+        SCCACHE_NO_DAEMON => 1
+        SCCACHE_IDLE_TIMEOUT => 0
+        SCCACHE_START_SERVER => 1
+        XPC_SERVICE_NAME => me.omico.sccache
+    }}
+}}
+"""
+
     def run_agent(
         self,
+        expected_calls: list[str],
+        job: str | None = None,
         *,
-        loaded: bool = False,
-        loaded_path: str = "/opt/homebrew/bin:/usr/bin:/bin",
-        plist_path: str = "/opt/homebrew/bin:/usr/bin:/bin",
-        domain_status: int = 0,
-        bootout_status: int = 0,
-        bootstrap_status: int = 0,
-        service_text: str | None = None,
+        status: int = 0,
+        **env: str,
     ):
-        with tempfile.TemporaryDirectory(prefix="sccache-agent-") as directory:
-            root = Path(directory)
-            binaries = root / "bin"
-            binaries.mkdir()
-            for name in ("id", "mkdir", "plutil"):
-                binary = shutil.which(name)
-                if binary is None:
-                    self.skipTest(f"{name} is required")
-                (binaries / name).symlink_to(binary)
-            _ = (binaries / "sccache").write_text(
-                '#!/bin/sh\nprintf \'sccache %s\\n\' "$*" >> "$HOME/calls"\nexit 0\n'
-            )
-            (binaries / "sccache").chmod(0o755)
-            _ = (binaries / "launchctl").write_text(
-                "#!/bin/sh\n"
-                + 'printf \'launchctl %s\\n\' "$*" >> "$HOME/calls"\n'
-                + 'case "$1" in\n'
-                + "print)\n"
-                + '  case "$2" in\n'
-                + "  */me.omico.sccache)\n"
-                + '    [ "${LOADED:-0}" = 1 ] || exit 1\n'
-                + '    /bin/cat "$HOME/launchctl-service.txt"\n'
-                + "    exit 0\n"
-                + "    ;;\n"
-                + "  *)\n"
-                + '    exit "${DOMAIN_STATUS:-0}"\n'
-                + "    ;;\n"
-                + "  esac\n"
-                + "  ;;\n"
-                + "bootout)\n"
-                + '  exit "${BOOTOUT_STATUS:-0}"\n'
-                + "  ;;\n"
-                + "bootstrap)\n"
-                + '  exit "${BOOTSTRAP_STATUS:-0}"\n'
-                + "  ;;\n"
-                + "esac\n"
-                + "exit 0\n"
-            )
-            (binaries / "launchctl").chmod(0o755)
-            plist = root / "Library/LaunchAgents/me.omico.sccache.plist"
-            plist.parent.mkdir(parents=True)
-            stderr_path = root / "Library/Logs/sccache.log"
-            _ = plist.write_text(
-                '<?xml version="1.0" encoding="UTF-8"?>\n'
-                + '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
-                + '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-                + '<plist version="1.0"><dict>\n'
-                + "<key>Label</key><string>me.omico.sccache</string>\n"
-                + "<key>ProgramArguments</key><array>\n"
-                + "<string>/usr/bin/env</string><string>sccache</string>\n"
-                + "</array>\n"
-                + "<key>EnvironmentVariables</key><dict>\n"
-                + f"<key>PATH</key><string>{plist_path}</string>\n"
-                + "<key>SCCACHE_START_SERVER</key><string>1</string>\n"
-                + "<key>SCCACHE_NO_DAEMON</key><string>1</string>\n"
-                + "<key>SCCACHE_IDLE_TIMEOUT</key><string>0</string>\n"
-                + "</dict>\n"
-                + "<key>StandardErrorPath</key>"
-                + f"<string>{stderr_path}</string>\n"
-                + "</dict></plist>\n"
-            )
-            if service_text is None:
-                service_text = (
-                    "gui/1/me.omico.sccache = {\n"
-                    + "\tprogram = /usr/bin/env\n"
-                    + "\targuments = {\n"
-                    + "\t\t/usr/bin/env\n"
-                    + "\t\tsccache\n"
-                    + "\t}\n"
-                    + f"\tstderr path = {stderr_path}\n"
-                    + "\tinherited environment = {\n"
-                    + "\t\tHOME => /tmp\n"
-                    + "\t}\n"
-                    + "\tdefault environment = {\n"
-                    + "\t\tPATH => /usr/bin:/bin\n"
-                    + "\t}\n"
-                    + "\tenvironment = {\n"
-                    + "\t\tSCCACHE_NO_DAEMON => 1\n"
-                    + "\t\tSCCACHE_IDLE_TIMEOUT => 0\n"
-                    + "\t\tSCCACHE_START_SERVER => 1\n"
-                    + f"\t\tPATH => {loaded_path}\n"
-                    + "\t\tXPC_SERVICE_NAME => me.omico.sccache\n"
-                    + "\t}\n"
-                    + "}\n"
+        service = self.home / "job"
+        if job is None:
+            service.unlink(missing_ok=True)
+        else:
+            service.write_text(job)
+        calls = self.home / "calls"
+        calls.write_text("")
+        result = subprocess.run(
+            [str(FISH), "--no-config", "-c", self.script],
+            cwd=self.home,
+            env={
+                "HOME": str(self.home),
+                "CHEZMOI_SOURCE_DIR": str(ROOT / "home"),
+                "PATH": str(self.bin),
+                **env,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, status, result.stderr)
+        self.assertEqual(calls.read_text().splitlines(), expected_calls)
+        return result
+
+    def check_plist(self, program: Path):
+        job = plistlib.loads(self.plist.read_bytes())
+        self.assertEqual(job["ProgramArguments"], [str(program)])
+        self.assertEqual(job["StandardErrorPath"], str(self.stderr))
+        self.assertEqual(
+            job["EnvironmentVariables"],
+            {
+                "SCCACHE_START_SERVER": "1",
+                "SCCACHE_NO_DAEMON": "1",
+                "SCCACHE_IDLE_TIMEOUT": "0",
+            },
+        )
+
+    def test_new_cargo_install_is_found_outside_the_initial_path(self):
+        cargo = self.home / ".cargo/bin/sccache"
+        cargo.parent.mkdir(parents=True)
+        self.program.rename(cargo)
+        self.run_agent([f"{cargo} --stop-server", self.bootstrap])
+        self.check_plist(cargo)
+
+    def test_missing_sccache_skips_setup(self):
+        self.program.unlink()
+        self.run_agent([])
+        self.assertFalse(self.plist.exists())
+
+    def test_directory_at_plist_path_fails_before_stopping_the_job(self):
+        self.plist.mkdir(parents=True)
+        result = self.run_agent([], self.job, status=1)
+        self.assertIn("directory", result.stderr)
+        self.assertEqual(list(self.plist.iterdir()), [])
+
+    def test_changed_shell_path_preserves_the_plist_and_running_job(self):
+        self.run_agent([self.stop, self.bootstrap], PATH=self.bin.name)
+        self.check_plist(self.program)
+        before = self.plist.stat()
+        self.run_agent([], self.job, PATH=f"{self.home}/other:{self.bin}")
+        self.assertEqual(self.plist.stat().st_ino, before.st_ino)
+        self.assertEqual(self.plist.stat().st_mtime_ns, before.st_mtime_ns)
+
+    def test_loaded_job_reloads_when_launch_settings_differ(self):
+        for old, new in (
+            ("program = ", "program = /old"),
+            (f"        {self.program}", "        /old/sccache"),
+            (f"        {self.program}", f"        {self.program}\n        extra"),
+            ("stderr path = ", "stderr path = /old"),
+            ("SCCACHE_NO_DAEMON => 1", "SCCACHE_NO_DAEMON => 0"),
+            (
+                "SCCACHE_IDLE_TIMEOUT => 0\n        SCCACHE_START_SERVER",
+                "SCCACHE_START_SERVER",
+            ),
+            ("    environment = {", "    default environment = {"),
+            ("SCCACHE_START_SERVER => 1", ""),
+            ("    }\n}\n", ""),
+        ):
+            with self.subTest(setting=old, replacement=new):
+                self.assertEqual(self.job.count(old), 1)
+                self.run_agent(
+                    [self.bootout, self.stop, self.bootstrap],
+                    self.job.replace(old, new),
                 )
-            _ = (root / "launchctl-service.txt").write_text(service_text)
-            config = root / "chezmoi.toml"
-            _ = config.write_text("")
-            script = render_script(
-                ROOT / "home/run_after_91-apply-sccache.fish.tmpl",
-                config,
-                {"chezmoi": {"os": "darwin"}},
-            )
-            result = subprocess.run(
-                [str(FISH), "--no-config", "-c", script],
-                env={
-                    **os.environ,
-                    "HOME": directory,
-                    "PATH": str(binaries),
-                    "LOADED": "1" if loaded else "0",
-                    "DOMAIN_STATUS": str(domain_status),
-                    "BOOTOUT_STATUS": str(bootout_status),
-                    "BOOTSTRAP_STATUS": str(bootstrap_status),
-                },
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            calls = root / "calls"
-            return result, calls.read_text().splitlines() if calls.exists() else []
-
-    def test_loaded_job_reloads_when_the_plist_path_differs(self):
-        result, calls = self.run_agent(
-            loaded=True,
-            loaded_path="/old/bin:/usr/bin",
-            plist_path="/opt/homebrew/bin:/Library/Application Support/bin",
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("launchctl bootout", "\n".join(calls))
-        self.assertTrue(any(line.startswith("launchctl bootstrap") for line in calls))
-        self.assertLess(
-            next(index for index, line in enumerate(calls) if "bootout" in line),
-            next(index for index, line in enumerate(calls) if "bootstrap" in line),
-        )
-
-    def test_loaded_job_stays_running_when_the_plist_matches(self):
-        path = "/opt/homebrew/bin:/Library/Application Support/bin"
-        result, calls = self.run_agent(loaded=True, loaded_path=path, plist_path=path)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(
-            any("bootout" in line or "bootstrap" in line for line in calls)
-        )
-        self.assertNotIn("sccache --stop-server", calls)
-
-    def test_missing_service_bootstraps_without_booting_out(self):
-        result, calls = self.run_agent(loaded=False)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(any("bootout" in line for line in calls))
-        self.assertTrue(any(line.startswith("launchctl bootstrap") for line in calls))
-        self.assertIn("sccache --stop-server", calls)
 
     def test_unreadable_loaded_job_reloads(self):
-        result, calls = self.run_agent(loaded=True, service_text="not a launchd job\n")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(any(line.startswith("launchctl bootstrap") for line in calls))
+        self.run_agent([self.bootout, self.stop, self.bootstrap], "not a launchd job\n")
 
-    def test_bootstrap_failure_is_returned(self):
-        result, calls = self.run_agent(loaded=False, bootstrap_status=7)
-        self.assertEqual(result.returncode, 7, result.stderr)
-        self.assertTrue(any(line.startswith("launchctl bootstrap") for line in calls))
+    def test_plist_read_failure_leaves_the_running_job_alone(self):
+        self.run_agent([self.stop, self.bootstrap])
+        plutil = self.bin / "plutil"
+        real = plutil.readlink()
+        plutil.unlink()
+        plutil.write_text(
+            f'#!/bin/sh\n[ "$1" != -extract ] || exit 7\nexec "{real}" "$@"\n'
+        )
+        plutil.chmod(0o755)
+        self.run_agent([], self.job, status=7)
 
-    def test_headless_session_skips_launchd(self):
-        result, calls = self.run_agent(domain_status=1)
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def test_bootout_failure_is_retried_even_when_the_plist_is_current(self):
+        stale = self.job.replace(str(self.program), "/old/sccache")
+        self.run_agent([self.bootout], stale, status=7, BOOTOUT_STATUS="7")
+        self.check_plist(self.program)
+        self.run_agent([self.bootout, self.stop, self.bootstrap], stale)
+
+    def test_bootstrap_failure_is_retried_without_booting_out(self):
+        self.run_agent([self.stop, self.bootstrap], status=7, BOOTSTRAP_STATUS="7")
+        self.run_agent([self.stop, self.bootstrap])
+
+    def test_headless_session_prepares_the_next_login(self):
+        result = self.run_agent([], DOMAIN_STATUS="1")
         self.assertIn("sccache will load at the next graphical login.", result.stdout)
-        self.assertFalse(any("bootstrap" in line for line in calls))
+        self.check_plist(self.program)
 
 
 if __name__ == "__main__":
