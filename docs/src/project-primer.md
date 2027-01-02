@@ -7,7 +7,7 @@ Read the smallest matching guide first. Stop when it suffices. Follow other rout
 - [Python](project-primer/python.md) for Python edits and required checks.
 - [English only](project-primer/english-only.md) for stored text, including comments and messages.
 - [Markdown](project-primer/markdown.md) for Markdown, skills, docs, and Markdown-like comments.
-- [Agent docs](project-primer/agent-docs.md) for `.agents/`, `docs/`, and docs CI.
+- [Agent docs](project-primer/agent-docs.md) before changing global instructions, `.agents/`, `docs/`, or docs CI.
 - [Git](project-primer/git.md) before preparing commits.
 
 ## Shell and applications

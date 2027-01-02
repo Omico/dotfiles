@@ -36,7 +36,7 @@ Invalid encoding, raw NUL bytes, invalid JSONC, symlinks, and non-regular inputs
 
 `app-settings/codex/settings.shared.toml` holds selected portable preferences for `$CODEX_HOME/config.toml` (default: `~/.codex/config.toml`). Keys and tables use the same paths as the live file.
 
-Edit Codex-specific instructions only in `app-settings/codex/developer-instructions.txt`, then run `chezmoi apply`. Apply sets the root `developer_instructions` string to the full UTF-8 text, including line breaks. Keep shared agent rules in `home/dot_agents/AGENTS.md`.
+Edit Codex-specific instructions only in `app-settings/codex/developer-instructions.txt`, then run `chezmoi apply`. Apply sets the root `developer_instructions` string to the full UTF-8 text, including line breaks. For shared instructions, follow the [global instruction workflow](project-primer/agent-docs.md).
 
 Apply always reads the shared TOML and plain text instructions. For the `internal` [machine environment](./commands/apm.md#choose-an-environment), it also reads `app-settings/codex/settings.internal.toml` for internal marketplaces and plugin preferences. Each leaf belongs to at most one file.
 
